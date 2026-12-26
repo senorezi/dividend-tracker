@@ -1,0 +1,587 @@
+/* The Dividend Tracker. Same tokens and sizes as Past Discounts ("The Price Ledger"
+   in DESIGN.md): Ledger Paper, Card White cards with hairlines, Ink and Pencil Gray,
+   tabular figures. One series color, for the bars. */
+
+.page {
+  max-width: 1120px;
+  margin: 0;
+  padding: 40px 24px 64px;
+}
+
+.header {
+  margin-bottom: 16px;
+}
+
+.title {
+  margin: 0 0 4px;
+  font-size: 24px;
+  font-weight: 600;
+}
+
+.subtitle {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+/* Sample or yours, and which close the prices are from */
+.status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 0 0 24px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.status p {
+  margin: 0;
+}
+
+.sample {
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
+/* "Sign in" and "Sign out" in the status line: Ink and underlined, since they're
+   actions inside a sentence (Ledger Blue is under 4.5:1 as small text) */
+.account {
+  margin: 0;
+}
+
+.inlineAction {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-primary);
+  font: inherit;
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: var(--text-secondary);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.inlineAction:hover {
+  text-decoration-color: currentColor;
+}
+
+.inlineAction:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+/* A failed or stopped update: Ink and weight, not red (Alert Red is under 4.5:1 as small text) */
+.warning {
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.card {
+  padding: 20px 20px 12px;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.cardTitle {
+  margin: 0 0 4px;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.cardNote {
+  margin: 0;
+  max-width: 75ch;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.cardBody {
+  margin-top: 12px;
+  margin-bottom: 8px;
+}
+
+.muted {
+  color: var(--text-secondary);
+}
+
+.empty,
+.error {
+  margin: 0;
+  padding: 48px 0;
+  text-align: center;
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+
+.error {
+  color: var(--critical);
+}
+
+/* The key for the bars: announced (solid) and estimated (dashed) */
+.key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.key li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* More than about 12 bars: the chart scrolls sideways instead of squeezing its labels */
+.chartScroll {
+  overflow-x: auto;
+}
+
+.chartBox {
+  height: 300px;
+}
+
+.chartBox :global(.recharts-wrapper:focus:not(:focus-visible)),
+.chartBox :global(.recharts-surface:focus:not(:focus-visible)) {
+  outline: none;
+}
+
+.chartBox :global(.recharts-surface:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.tooltip {
+  min-width: 200px;
+  padding: 8px 10px;
+  font-size: 13px;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
+}
+
+.tooltipTitle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+  font-weight: 600;
+}
+
+.tooltipRow {
+  margin: 0;
+  line-height: 1.6;
+  font-variant-numeric: tabular-nums;
+}
+
+.tooltipHint {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--gridline);
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+/* The holdings table: the all-stores table's style */
+.tableWrap {
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.table th,
+.table td {
+  padding: 8px 12px;
+  text-align: right;
+  border-bottom: 1px solid var(--gridline);
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.table .textCell {
+  text-align: left;
+}
+
+.table thead th {
+  background: var(--surface-1);
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+.table tbody th {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.table tfoot th,
+.table tfoot td {
+  border-bottom: 0;
+  border-top: 1px solid var(--border);
+  font-weight: 600;
+}
+
+.sortButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-weight: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.sortButton:hover,
+th[aria-sort] .sortButton {
+  color: var(--text-primary);
+}
+
+.sortButton:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.sortMark {
+  flex-shrink: 0;
+}
+
+/* "estimated": the Tags style, dashed because it's a guess (DESIGN.md) */
+.estimated {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 8px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-secondary);
+  border: 1px dashed var(--border);
+  border-radius: 999px;
+}
+
+/* Text for screen readers only: a cell's note, which the mouse gets as a tooltip */
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.footnote {
+  margin: 8px 0 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+/* Signed in: the Add form above the table (DESIGN.md, Inputs / Fields) */
+.addForm {
+  margin: 16px 0 4px;
+}
+
+.addFields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 12px 16px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.fieldLabel {
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.fieldHint {
+  font-size: 12px;
+}
+
+.input {
+  height: 36px;
+  padding: 0 10px;
+  background: var(--surface-1);
+  border: 1px solid var(--text-secondary);
+  border-radius: 8px;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+/* A wrong field: a thicker Ink border and the message under it, not red */
+.input[aria-invalid="true"] {
+  padding: 0 9px;
+  border: 2px solid var(--text-primary);
+}
+
+.tickerInput {
+  width: 128px;
+  text-transform: uppercase;
+}
+
+.tickerInput::placeholder {
+  text-transform: none;
+}
+
+.numberInput {
+  width: 136px;
+  text-align: right;
+}
+
+.fieldError {
+  max-width: 220px;
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+/* The button sits level with the fields, under the labels' line */
+.primaryButton {
+  height: 36px;
+  margin-top: 21px;
+  padding: 0 16px;
+  background: var(--text-primary);
+  border: 1px solid var(--text-primary);
+  border-radius: 8px;
+  color: var(--surface-1);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.primaryButton:disabled {
+  cursor: progress;
+  opacity: 0.7;
+}
+
+.primaryButton:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.formError,
+.addFull {
+  margin: 12px 0 0;
+  font-size: 13px;
+}
+
+.formError {
+  padding: 8px 12px;
+  background: var(--hover);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
+.addFull {
+  color: var(--text-secondary);
+}
+
+/* Edit and Remove on each row: quiet until hovered, like the menu's links */
+.table .actionsCell {
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+
+.rowAction,
+.rowActionStrong {
+  min-height: 28px;
+  margin-left: 4px;
+  padding: 0 8px;
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  color: var(--text-secondary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.rowActionStrong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+@media (hover: hover) {
+  .rowAction:hover,
+  .rowActionStrong:hover {
+    background: var(--hover);
+    color: var(--text-primary);
+  }
+}
+
+.rowAction:disabled,
+.rowActionStrong:disabled {
+  cursor: progress;
+  opacity: 0.6;
+}
+
+.rowAction:focus-visible,
+.rowActionStrong:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.confirmText {
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
+/* The row being edited or removed: a Wash tint, like a selected row. An image over the
+   cell's own color, so the sticky ticker cell on a phone stays opaque. */
+.table .activeRow > * {
+  background-image: linear-gradient(var(--hover), var(--hover));
+}
+
+.table .cellInput {
+  width: 112px;
+  height: 30px;
+  text-align: right;
+  font-size: 13px;
+}
+
+/* The line under an edited row: what to fix, or why the change failed */
+.table .messageRow td {
+  padding-top: 6px;
+  padding-bottom: 8px;
+  text-align: left;
+  white-space: normal;
+  background: var(--hover);
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
+.messageRow p {
+  margin: 0;
+}
+
+/* Phones: the ticker column stays in view while the table scrolls sideways */
+@media (max-width: 640px) {
+  .table tbody th,
+  .table thead th:first-child,
+  .table tfoot th {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background: var(--surface-1);
+  }
+}
+
+/* The sign-in page: one card, narrow, with one action */
+.signIn {
+  max-width: 440px;
+  margin-top: 8px;
+}
+
+.signInCard {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 24px;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.signInCard p {
+  margin: 0;
+  max-width: 60ch;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+/* The one action: field-styled (hairline, 8px corners, 40px), Ink, Wash on hover */
+.googleButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 0 16px;
+  background: var(--surface-1);
+  border: 1px solid var(--text-secondary);
+  border-radius: 8px;
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+@media (hover: hover) {
+  .googleButton:hover {
+    background: var(--hover);
+  }
+}
+
+.googleButton:focus-visible,
+.signInBack a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.signInNote {
+  color: var(--text-secondary);
+}
+
+/* Why the last sign-in didn't work: Ink on a Wash tint, not red */
+.signInError {
+  width: 100%;
+  padding: 10px 12px;
+  background: var(--hover);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
+.signInBack {
+  margin: 16px 0 0;
+  font-size: 14px;
+}
+
+.signInBack a {
+  color: var(--text-primary);
+  text-decoration: underline;
+  text-decoration-color: var(--text-secondary);
+  text-underline-offset: 3px;
+}
+
+.signInBack a:hover {
+  text-decoration-color: currentColor;
+}

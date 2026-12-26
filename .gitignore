@@ -1,0 +1,13 @@
+# Settings and secrets (API key, sign-in keys)
+.env*
+!.env.example
+
+# The database: your holdings
+*.db
+*.db-wal
+*.db-shm
+
+# Web
+node_modules/
+.next/
+*.tsbuildinfo
