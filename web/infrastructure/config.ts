@@ -5,7 +5,7 @@ export type Config = {
   dividendsDb: string;
   /** Massive's API key, for the daily fetch. Empty: the fetch fails, the rest of the site works. */
   massiveApiKey: string;
-  /** What dividend-refresh.timer sends to start the fetch. Empty: the refresh endpoint is off. */
+  /** What dividend-tracker-refresh.timer sends to start the fetch. Empty: the refresh endpoint is off. */
   dividendsRefreshSecret: string;
   /** Sign-in: the Google Cloud web client. */
   googleClientId: string;

@@ -10,7 +10,7 @@ It's a portfolio project: a small Next.js site built with clean architecture, a 
 
 ```mermaid
 flowchart LR
-    T["dividend-refresh.timer<br/>7:00 AM Eastern"] -->|"POST /api/refresh<br/>(server only)"| R["refresh use case"]
+    T["dividend-tracker-refresh.timer<br/>7:00 AM Eastern"] -->|"POST /api/refresh<br/>(server only)"| R["refresh use case"]
     R -->|"2 calls: dividends,<br/>grouped daily closes"| M["Massive API"]
     R --> D[("dividends.db<br/>SQLite")]
     B["browser"] -->|"GET /api/portfolio"| P["portfolio use case"]
@@ -34,6 +34,7 @@ The reasoning behind each choice is in [the decision records](docs/adr/README.md
 | `web/infrastructure/` | SQLite, the Massive client, Google sign-in, cookie signing, settings |
 | `web/app/` | The page, the sign-in page and the API routes |
 | `web/composition.ts` | The one place that wires adapters to ports |
+| `deploy/`, `scripts/` | The server: systemd units, the Caddy site file, and the setup, deploy and backup scripts |
 | `docs/` | [The manual](docs/dividend-tracker.md), [decision records](docs/adr/README.md), [plans](docs/updates/) |
 
 ## Run the tests

@@ -1,0 +1,38 @@
+# The website: `next start` on 127.0.0.1:3001, behind Caddy.
+# Runs as `dividends`, which can write its own database and nothing else.
+[Unit]
+Description=Dividend Tracker website (Next.js)
+After=network.target
+
+[Service]
+Type=simple
+User=dividends
+Group=dividends
+WorkingDirectory=/srv/dividend-tracker/web
+EnvironmentFile=/etc/dividend-tracker/web.env
+EnvironmentFile=/etc/dividend-tracker/refresh.env
+Environment=NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
+ExecStart=/usr/bin/node node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port 3001
+Restart=on-failure
+RestartSec=5
+MemoryMax=512M
+
+# Database files are group-writable, so the nightly backup (its own account, in this
+# group) can read a database in WAL mode. Other accounts can't open them.
+UMask=0007
+
+# Sandboxing: the whole file system is read-only except the data folder.
+ProtectSystem=strict
+ReadWritePaths=/var/lib/dividend-tracker/data
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+NoNewPrivileges=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target

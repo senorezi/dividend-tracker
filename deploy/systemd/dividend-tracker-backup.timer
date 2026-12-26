@@ -1,0 +1,10 @@
+# 3:40 AM Eastern, after Past Discounts' backup and before the 7:00 fetch.
+[Unit]
+Description=Dividend Tracker: nightly database backup
+
+[Timer]
+OnCalendar=*-*-* 03:40:00 America/New_York
+Persistent=true
+
+[Install]
+WantedBy=timers.target

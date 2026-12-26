@@ -1,0 +1,12 @@
+# Daily at 7:00 AM Eastern (follows daylight saving). Gets the previous trading day's
+# close: Monday's run gets Friday's. Persistent: a run missed while the server was off
+# happens as soon as it's back.
+[Unit]
+Description=Dividend Tracker: daily price and dividend fetch
+
+[Timer]
+OnCalendar=*-*-* 07:00:00 America/New_York
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -13,7 +13,7 @@ function hasSecret(authorization: string | null, secret: string): boolean {
 const STATUS: Record<RefreshSummary["status"], number> = { done: 200, running: 409, failed: 502 };
 
 /**
- * The daily fetch's endpoint, started by dividend-refresh.timer on the server (Caddy
+ * The daily fetch's endpoint, started by dividend-tracker-refresh.timer on the server (Caddy
  * refuses the path from outside). 503 when no secret is configured, 401 without the
  * right one; then the run's summary: 200 done, 409 already running, 502 failed, so
  * curl -f fails the systemd job when the fetch did.

@@ -31,7 +31,7 @@ export function dividendServices(): DividendUseCases {
   return dividends;
 }
 
-/** The secret dividend-refresh.timer sends; empty turns the refresh endpoint off. */
+/** The secret dividend-tracker-refresh.timer sends; empty turns the refresh endpoint off. */
 export function dividendRefreshSecret(): string {
   return loadConfig().dividendsRefreshSecret;
 }

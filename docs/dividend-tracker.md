@@ -51,7 +51,7 @@ npm run lint
 npm run build          # production build
 ```
 
-CI (`.github/workflows/ci.yml`) runs all of them on every push. On Windows, run `npm test` from a terminal whose path starts with a capital `C:`; from `c:\...` (VS Code sometimes opens folders that way) vitest loads itself twice and every suite fails with "Cannot read properties of undefined (reading 'config')".
+CI (`.github/workflows/ci.yml`) runs all of them on every push, and ShellCheck on `scripts/`. On Windows, run `npm test` from a terminal whose path starts with a capital `C:`; from `c:\...` (VS Code sometimes opens folders that way) vitest loads itself twice and every suite fails with "Cannot read properties of undefined (reading 'config')".
 
 ## What it shows
 
@@ -83,7 +83,7 @@ Both cookies are `HttpOnly`, `SameSite=Lax`, and `Secure` when `SITE_URL` is htt
 
 ## The daily fetch
 
-Once a day, **`dividend-refresh.timer` at 7:00 AM Eastern** asks the website to fetch the previous trading day's closes and the dividends of every ticker it knows: your holdings and the sample's. Nothing calls the API when someone opens a page, so prices are always a day behind (Monday's run gets Friday's close).
+Once a day, **`dividend-tracker-refresh.timer` at 7:00 AM Eastern** asks the website to fetch the previous trading day's closes and the dividends of every ticker it knows: your holdings and the sample's. Nothing calls the API when someone opens a page, so prices are always a day behind (Monday's run gets Friday's close).
 
 The data comes from **Massive** (formerly Polygon.io), on its free plan. A fetch is **2 calls**, whatever the number of holdings: `/stocks/v1/dividends` with every ticker at once (about 400 days back, including dividends declared but not yet paid), and grouped daily (`/v2/aggs/grouped/…/{date}`), which has every US ticker's close for a day. A weekend day is skipped without a call; a holiday has no results, so the fetch steps back a weekday at a time, at most 5. The free plan allows about 5 calls a minute and answers `429` past that, with no `Retry-After`; the fetch waits a minute and retries, up to 5 times. All of this was checked with a real key on 2026-12-21; the first full fetch stored 6 tickers' closes and 35 dividends in under a second.
 
@@ -105,7 +105,7 @@ Companies announce a dividend 2–6 weeks before paying it, so many holdings sho
 
 ## dividends.db
 
-The website owns this database and creates its tables on first open (`web/infrastructure/sqlite/dividendSchema.ts`). It's the site's only data, and the website has write access to nothing else. (Inside Past Discounts' website it was kept apart from that site's databases on purpose, so holdings could never reach Past Discounts' public data.) On the server it's `/var/lib/discount-tracker/dividends/dividends.db` until the cutover (see [Server](#server)), then `/var/lib/dividend-tracker/dividends.db`.
+The website owns this database and creates its tables on first open (`web/infrastructure/sqlite/dividendSchema.ts`). It's the site's only data, and the website has write access to nothing else. (Inside Past Discounts' website it was kept apart from that site's databases on purpose, so holdings could never reach Past Discounts' public data.) On the server it's `/var/lib/discount-tracker/dividends/dividends.db` until the cutover (see [Server](#server)), then `/var/lib/dividend-tracker/data/dividends.db`.
 
 | Table | Holds |
 |---|---|
@@ -149,12 +149,52 @@ Tests: `web/tests/domain/dividends.test.ts`, `demoPortfolio.test.ts`, `web/tests
 
 ## Server
 
-**Not deployed from this repository yet.** The live copy still runs inside Past Discounts' website, from the `discount-tracker` repository, at `pastdiscounts.com/dividend-calculator`, with `dividend-refresh.timer` calling it at 7:00 AM Eastern. The cutover waits for `dividends.carlcastillo.dev` to exist, and follows phase 4 of the separate-sites plan (in the Past Discounts repository):
+**Not live yet (2026-12-26): the server files are written, the cutover hasn't run.** The live copy still runs inside Past Discounts' website, at `pastdiscounts.com/dividend-calculator`, with that project's `dividend-refresh.timer`. The steps are in [Cutover](#cutover).
 
-1. this repository's own server files: `dividend-web.service` on port 3001 (OS user `dividends`, `MemoryMax=512M`), `dividend-refresh.timer` calling `POST /api/refresh` on port 3001, a nightly backup, and `deploy/dividend-tracker.caddy`, which keeps `/api/refresh` at 404 from outside;
-2. the Google web client gets `https://dividends.carlcastillo.dev/api/auth/google/callback` as an allowed redirect;
-3. the old timer stops, `dividends.db` is copied with `sqlite3 .backup`, the new site starts and is checked;
-4. `pastdiscounts.com/dividend-calculator/*` redirects here, and the old copy's code and units are removed from Past Discounts.
+The site shares one server with the other portfolio projects. The shared base (Caddy's main config, the security headers, the firewall, swap) is in the `carl-castillo-portfolio` repository's `server/` folder; this repository installs only its own parts:
+
+| What | Where |
+|---|---|
+| Code | `/srv/dividend-tracker`, owned by `deploy` |
+| Website | `dividend-tracker-web.service`: `next start` on `127.0.0.1:3001`, as `dividends`, at most 512 MB. It can write `data/` and nothing else |
+| Address | `deploy/dividend-tracker.caddy`, installed to `/etc/caddy/sites/`; answers 404 to `/api/refresh` from outside |
+| Daily fetch | `dividend-tracker-refresh.timer`, 7:00 AM Eastern, as a temporary account that has only the refresh secret |
+| Backup | `dividend-tracker-backup.timer`, 3:40 AM Eastern, as `dividends-backup`; the newest 7 are kept |
+| Data | `/var/lib/dividend-tracker/data/dividends.db`; backups in `/var/lib/dividend-tracker/backups/`, which the website can't open |
+| Settings | `/etc/dividend-tracker/`, readable by root only: `web.env` (the variables in [Run it](#run-it)), `refresh.env` (`DIVIDENDS_REFRESH_SECRET`, `HEALTHCHECK_REFRESH_URL`), `backup.env` (`HEALTHCHECK_BACKUP_URL`) |
+
+The two `HEALTHCHECK_…` settings are optional healthchecks.io addresses, which email you when a job fails or doesn't run.
+
+| To | Run on the server |
+|---|---|
+| Set up, or apply a changed unit, setting or Caddy file | `sudo /srv/dividend-tracker/scripts/server-setup.sh` (safe to re-run; keeps your settings) |
+| Deploy GitHub's `main` | `/srv/dividend-tracker/scripts/deploy.sh` (tests and builds before it restarts the site) |
+| Apply an edited `web.env` | `sudo systemctl restart dividend-tracker-web` |
+| Fetch prices now | `sudo systemctl start dividend-tracker-refresh` |
+| Back up now | `sudo systemctl start dividend-tracker-backup` |
+| Read a log | `journalctl -u dividend-tracker-web` (or `-refresh`, `-backup`) |
+
+**Restore a backup**, as root. The old files are moved aside together, because a leftover `-wal` file would be applied to the restored database:
+
+```bash
+cd /var/lib/dividend-tracker
+systemctl stop dividend-tracker-web
+mkdir /root/dividends-before-restore && mv data/dividends.db* /root/dividends-before-restore/
+gunzip -c backups/dividends-<stamp>.db.gz > data/dividends.db
+chown dividends:dividends data/dividends.db && chmod 660 data/dividends.db
+systemctl start dividend-tracker-web
+```
+
+### Cutover
+
+1. On the Google web client, add `https://dividends.carlcastillo.dev/api/auth/google/callback` as an allowed redirect.
+2. Clone this repository to `/srv/dividend-tracker` as `deploy`, then run `scripts/server-setup.sh`.
+3. Run `scripts/move-from-past-discounts.sh`: it copies the Massive and Google settings, stops the old daily fetch and copies `dividends.db`. **From here, don't change holdings on the old site**: they aren't brought over.
+4. Run `scripts/deploy.sh`, then check the sample, signing in, saving a holding, a fetch and a backup.
+5. In Past Discounts: redirect `/dividend-calculator/*` here, and take `dividend-refresh.timer` out of its `server-setup.sh`, which would otherwise turn the old fetch back on. Its other calculator code goes afterwards.
+6. Delete `scripts/move-from-past-discounts.sh`.
+
+To go back before step 5: `sudo systemctl enable --now dividend-refresh.timer`. The old copy and its data are untouched.
 
 ## History
 

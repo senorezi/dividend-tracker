@@ -7,7 +7,7 @@ Your stock holdings, their value and each one's next dividend, from the previous
 ## Layout
 
 - `web/`: the Next.js 16 site, the whole application (`core/domain/`, `core/application/`, `infrastructure/`, `app/`, `lib/`, `composition.ts`). Read [web/AGENTS.md](web/AGENTS.md) before writing web code: this Next.js version differs from what you know. Links and fetches go through `web/lib/routes.ts`; the owner's name is in `web/lib/profile.ts`.
-- `deploy/`, `scripts/` (at the cutover): systemd units, the Caddy site file, setup, deploy and backup scripts.
+- `deploy/`, `scripts/`: systemd units, the Caddy site file, and the setup, deploy and backup scripts. The server's shared base (Caddy's main config, firewall) is in the `carl-castillo-portfolio` repository.
 - `dividends.db` (your holdings) and `web/.env.local` (`MASSIVE_API_KEY`, `GOOGLE_CLIENT_SECRET`, `SESSION_SECRET` and the rest) are private and gitignored; never print or commit them.
 
 ## Architecture

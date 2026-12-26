@@ -16,7 +16,7 @@ export const PORTFOLIO_API = "/api/portfolio";
 /** PUT adds or changes a holding; DELETE ?ticker= removes one. */
 export const HOLDINGS_API = "/api/holdings";
 
-/** POST, from dividend-refresh.timer on the server only: the daily fetch. */
+/** POST, from dividend-tracker-refresh.timer on the server only: the daily fetch. */
 export const REFRESH_API = "/api/refresh";
 
 /** Sign-in with Google (an API route): sends the browser to Google. */

@@ -1,0 +1,24 @@
+# The daily fetch: asks the website to get the previous trading day's closes and the
+# dividends from Massive (2 API calls) into dividends.db.
+# By hand: sudo systemctl start dividend-tracker-refresh
+# Output:  journalctl -u dividend-tracker-refresh (the run's summary, as JSON)
+[Unit]
+Description=Dividend Tracker: fetch the previous day's prices and dividends
+Wants=network-online.target
+After=network-online.target dividend-tracker-web.service
+
+[Service]
+Type=oneshot
+# An account that exists only while this runs: it needs the secret and nothing else.
+DynamicUser=true
+EnvironmentFile=/etc/dividend-tracker/refresh.env
+# The secret goes to curl on stdin (printf is a shell builtin), so it never shows in
+# the process list. $$ is a literal $ for the shell; systemd would expand a single one.
+# curl -f fails the job on a 4xx/5xx: 502 when the fetch failed, 409 if one is running.
+ExecStart=/bin/sh -c 'printf "Authorization: Bearer %%s\n" "$$DIVIDENDS_REFRESH_SECRET" | exec curl -fsS --max-time 900 -X POST -H @- http://127.0.0.1:3001/api/refresh'
+TimeoutStartSec=20min
+
+# Tells healthchecks.io whether the run succeeded (if HEALTHCHECK_REFRESH_URL is set).
+ExecStopPost=/srv/dividend-tracker/scripts/healthcheck-ping.sh HEALTHCHECK_REFRESH_URL
+
+ProtectHome=true
