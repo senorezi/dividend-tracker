@@ -4,7 +4,7 @@ Your stock holdings, each one's value, gain or loss, and next dividend, from the
 
 It's a portfolio project: a small Next.js site built with clean architecture, a hand-written OAuth sign-in, and a once-a-day fetch from a rate-limited market-data API.
 
-**Status (2026-12-25):** built and in use since 2026-12-21, inside Past Discounts' website at pastdiscounts.com/dividend-calculator. It moved to this repository on 2026-12-25 and will be served at https://dividends.carlcastillo.dev; see [the manual](docs/dividend-tracker.md#server).
+**Live at https://dividends.carlcastillo.dev** since 2026-12-26. It was built on 2026-12-21 inside Past Discounts' website and moved to this repository on 2026-12-25.
 
 ## How it works
 

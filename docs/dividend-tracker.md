@@ -1,6 +1,6 @@
 # Dividend Tracker
 
-Your stock holdings, each one's value, gain or loss, and next dividend, from the previous trading day's close. Visitors see a sample portfolio with real prices and dividends; only the owner signs in, with Google, to see and edit theirs. It will be served at **https://dividends.carlcastillo.dev**; until the cutover it runs inside Past Discounts' website at `pastdiscounts.com/dividend-calculator` (see [Server](#server)).
+Your stock holdings, each one's value, gain or loss, and next dividend, from the previous trading day's close. Visitors see a sample portfolio with real prices and dividends; only the owner signs in, with Google, to see and edit theirs. It's served at **https://dividends.carlcastillo.dev** (see [Server](#server)).
 
 One of four projects in Carl Castillo's portfolio, each in its own repository. How it was planned and built: [docs/updates/2026-12-21-dividend-calculator-plan.md](updates/2026-12-21-dividend-calculator-plan.md). Why it's built this way: [docs/adr/](adr/).
 
@@ -105,7 +105,7 @@ Companies announce a dividend 2–6 weeks before paying it, so many holdings sho
 
 ## dividends.db
 
-The website owns this database and creates its tables on first open (`web/infrastructure/sqlite/dividendSchema.ts`). It's the site's only data, and the website has write access to nothing else. (Inside Past Discounts' website it was kept apart from that site's databases on purpose, so holdings could never reach Past Discounts' public data.) On the server it's `/var/lib/discount-tracker/dividends/dividends.db` until the cutover (see [Server](#server)), then `/var/lib/dividend-tracker/data/dividends.db`.
+The website owns this database and creates its tables on first open (`web/infrastructure/sqlite/dividendSchema.ts`). It's the site's only data, and the website has write access to nothing else. (Inside Past Discounts' website it was kept apart from that site's databases on purpose, so holdings could never reach Past Discounts' public data.) On the server it's `/var/lib/dividend-tracker/data/dividends.db`.
 
 | Table | Holds |
 |---|---|
@@ -149,7 +149,7 @@ Tests: `web/tests/domain/dividends.test.ts`, `demoPortfolio.test.ts`, `web/tests
 
 ## Server
 
-**Not live yet (2026-12-26): the server files are written, the cutover hasn't run.** The live copy still runs inside Past Discounts' website, at `pastdiscounts.com/dividend-calculator`, with that project's `dividend-refresh.timer`. The steps are in [Cutover](#cutover).
+**Live since 2026-12-26.** The old address, `pastdiscounts.com/dividend-calculator`, redirects here.
 
 The site shares one server with the other portfolio projects. The shared base (Caddy's main config, the security headers, the firewall, swap) is in the `carl-castillo-portfolio` repository's `server/` folder; this repository installs only its own parts:
 
@@ -185,18 +185,8 @@ chown dividends:dividends data/dividends.db && chmod 660 data/dividends.db
 systemctl start dividend-tracker-web
 ```
 
-### Cutover
-
-1. On the Google web client, add `https://dividends.carlcastillo.dev/api/auth/google/callback` as an allowed redirect.
-2. Clone this repository to `/srv/dividend-tracker` as `deploy`, then run `scripts/server-setup.sh`.
-3. Run `scripts/move-from-past-discounts.sh`: it copies the Massive and Google settings, stops the old daily fetch and copies `dividends.db`. **From here, don't change holdings on the old site**: they aren't brought over.
-4. Run `scripts/deploy.sh`, then check the sample, signing in, saving a holding, a fetch and a backup.
-5. In Past Discounts: redirect `/dividend-calculator/*` here, and take `dividend-refresh.timer` out of its `server-setup.sh`, which would otherwise turn the old fetch back on. Its other calculator code goes afterwards.
-6. Delete `scripts/move-from-past-discounts.sh`.
-
-To go back before step 5: `sudo systemctl enable --now dividend-refresh.timer`. The old copy and its data are untouched.
-
 ## History
 
 - **2026-12-21:** built as the **Dividend Calculator**, the second project inside the portfolio site at pastdiscounts.com (phases 1–4 of its plan, deployed the same day).
 - **2026-12-25:** renamed the **Dividend Tracker** and moved to this repository, copied from `discount-tracker` at `ad034b2` rather than with its history, which mixes both projects. Pages moved from `/dividend-calculator/…` to `/…`, the API from `/api/dividend-calculator/…` to `/api/…`; the portfolio's header and Projects menu became one line back to the portfolio. Shared pieces were copied and trimmed to what this site uses: the money formats, `respondPrivate`, the settings, the design tokens and the architecture test.
+- **2026-12-26:** went live at https://dividends.carlcastillo.dev on its own port, account, database and backup. A one-time script (`scripts/move-from-past-discounts.sh`, in the history at `dc04f45`) stopped the old daily fetch and copied the settings and `dividends.db`: 1 holding, 7 prices, 39 dividends and 5 past fetches, the same counts as before. The old pages redirect here; Past Discounts' copy of the code is removed separately.
