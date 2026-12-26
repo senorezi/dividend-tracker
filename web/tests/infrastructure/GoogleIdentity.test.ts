@@ -5,7 +5,7 @@ import { GoogleIdentity } from "@/infrastructure/auth/GoogleIdentity";
 const NOW = new Date("2026-12-21T15:00:00Z");
 const CLIENT_ID = "client-123.apps.googleusercontent.com";
 const CLIENT_SECRET = "client-secret-xyz";
-const REDIRECT = "https://dividends.ccportfolio.com/api/auth/google/callback";
+const REDIRECT = "https://dividends.carlcastillo.dev/api/auth/google/callback";
 
 /** An ID token shaped like Google's: header.payload.signature, base64url. */
 function idToken(claims: Record<string, unknown>): string {

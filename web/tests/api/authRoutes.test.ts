@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { callbackResponse, signInResponse, signOutResponse } from "@/app/api/_lib/auth";
 import type { Auth, FinishResult } from "@/core/application/auth";
 
-const SITE = "https://dividends.ccportfolio.com";
+const SITE = "https://dividends.carlcastillo.dev";
 
 function fakeAuth(result: FinishResult = { ok: true, session: "session-token", maxAge: 2_592_000 }) {
   return {

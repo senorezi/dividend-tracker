@@ -47,7 +47,7 @@ describe("links", () => {
     expect(OLD_PATH.test("`/api/holdings?ticker=${t}`")).toBe(true);
     expect(OLD_PATH.test('"/dividend-calculator/sign-in"')).toBe(true);
     expect(OLD_PATH.test('import styles from "./site.module.css"')).toBe(false);
-    expect(OLD_PATH.test('"https://ccportfolio.com"')).toBe(false);
+    expect(OLD_PATH.test('"https://carlcastillo.dev"')).toBe(false);
     expect(OLD_PATH.test('LayoutProps<"/">'.replace(ROUTE_TYPE, ""))).toBe(false);
     expect(isComment('/** just "/" when nothing is picked */')).toBe(true);
   });

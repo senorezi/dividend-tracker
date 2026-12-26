@@ -18,7 +18,7 @@ describe("pages", () => {
   });
 
   it("links back to the portfolio over https", () => {
-    expect(PORTFOLIO_URL).toBe("https://ccportfolio.com");
+    expect(PORTFOLIO_URL).toBe("https://carlcastillo.dev");
   });
 });
 

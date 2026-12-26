@@ -19,8 +19,8 @@ describe("loadConfig", () => {
   });
 
   it("reads the sign-in settings, and drops a trailing slash from SITE_URL", () => {
-    const c = loadConfig({ ...ready, SITE_URL: "https://dividends.ccportfolio.com/" });
-    expect(c.siteUrl).toBe("https://dividends.ccportfolio.com");
+    const c = loadConfig({ ...ready, SITE_URL: "https://dividends.carlcastillo.dev/" });
+    expect(c.siteUrl).toBe("https://dividends.carlcastillo.dev");
     expect(c.googleClientId).toBe(ready.GOOGLE_CLIENT_ID);
     expect(c.googleClientSecret).toBe("secret");
     expect(c.authAllowedEmail).toBe("owner@example.com");

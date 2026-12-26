@@ -1,6 +1,6 @@
 # Dividend Tracker
 
-Your stock holdings, each one's value, gain or loss, and next dividend, from the previous trading day's close. Visitors see a sample portfolio with real prices and dividends; only the owner signs in, with Google, to see and edit theirs. It will be served at **https://dividends.ccportfolio.com**; until the cutover it runs inside Past Discounts' website at `pastdiscounts.com/dividend-calculator` (see [Server](#server)).
+Your stock holdings, each one's value, gain or loss, and next dividend, from the previous trading day's close. Visitors see a sample portfolio with real prices and dividends; only the owner signs in, with Google, to see and edit theirs. It will be served at **https://dividends.carlcastillo.dev**; until the cutover it runs inside Past Discounts' website at `pastdiscounts.com/dividend-calculator` (see [Server](#server)).
 
 One of four projects in Carl Castillo's portfolio, each in its own repository. How it was planned and built: [docs/updates/2026-12-21-dividend-calculator-plan.md](updates/2026-12-21-dividend-calculator-plan.md). Why it's built this way: [docs/adr/](adr/).
 
@@ -149,10 +149,10 @@ Tests: `web/tests/domain/dividends.test.ts`, `demoPortfolio.test.ts`, `web/tests
 
 ## Server
 
-**Not deployed from this repository yet.** The live copy still runs inside Past Discounts' website, from the `discount-tracker` repository, at `pastdiscounts.com/dividend-calculator`, with `dividend-refresh.timer` calling it at 7:00 AM Eastern. The cutover waits for `dividends.ccportfolio.com` to exist, and follows phase 4 of the separate-sites plan (in the Past Discounts repository):
+**Not deployed from this repository yet.** The live copy still runs inside Past Discounts' website, from the `discount-tracker` repository, at `pastdiscounts.com/dividend-calculator`, with `dividend-refresh.timer` calling it at 7:00 AM Eastern. The cutover waits for `dividends.carlcastillo.dev` to exist, and follows phase 4 of the separate-sites plan (in the Past Discounts repository):
 
 1. this repository's own server files: `dividend-web.service` on port 3001 (OS user `dividends`, `MemoryMax=512M`), `dividend-refresh.timer` calling `POST /api/refresh` on port 3001, a nightly backup, and `deploy/dividend-tracker.caddy`, which keeps `/api/refresh` at 404 from outside;
-2. the Google web client gets `https://dividends.ccportfolio.com/api/auth/google/callback` as an allowed redirect;
+2. the Google web client gets `https://dividends.carlcastillo.dev/api/auth/google/callback` as an allowed redirect;
 3. the old timer stops, `dividends.db` is copied with `sqlite3 .backup`, the new site starts and is checked;
 4. `pastdiscounts.com/dividend-calculator/*` redirects here, and the old copy's code and units are removed from Past Discounts.
 

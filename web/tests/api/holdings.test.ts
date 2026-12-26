@@ -3,7 +3,7 @@ import { holdingsResponse } from "@/app/api/_lib/holdings";
 import { InvalidInputError } from "@/core/application/errors";
 import type { Holding, Portfolio } from "@/core/domain/dividends";
 
-const SITE = "https://dividends.ccportfolio.com";
+const SITE = "https://dividends.carlcastillo.dev";
 const portfolio = { sample: false, rows: [] } as unknown as Portfolio;
 
 function deps(signedIn = true) {
@@ -62,7 +62,7 @@ describe("holdingsResponse", () => {
   });
 
   it("refuses a request from another site or without an Origin (403), saving nothing", async () => {
-    for (const origin of [null, "https://evil.example", "http://dividends.ccportfolio.com", `${SITE}.evil.example`]) {
+    for (const origin of [null, "https://evil.example", "http://dividends.carlcastillo.dev", `${SITE}.evil.example`]) {
       const d = deps();
       const res = await holdingsResponse(request("PUT", { body, origin }), d);
       expect(res.status, String(origin)).toBe(403);

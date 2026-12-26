@@ -8,7 +8,7 @@ export const HOME = "/";
 export const SIGN_IN_PAGE = "/sign-in";
 
 /** The portfolio site this project belongs to; the slim line at the top links to it. */
-export const PORTFOLIO_URL = "https://ccportfolio.com";
+export const PORTFOLIO_URL = "https://carlcastillo.dev";
 
 /** GET: the portfolio (yours or the sample), with rows, totals and chart points. */
 export const PORTFOLIO_API = "/api/portfolio";
