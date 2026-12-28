@@ -156,7 +156,7 @@ The site shares one server with the other portfolio projects. The shared base (C
 | What | Where |
 |---|---|
 | Code | `/srv/dividend-tracker`, owned by `deploy` |
-| Website | `dividend-tracker-web.service`: `next start` on `127.0.0.1:3001`, as `dividends`, at most 512 MB. It can write `data/` and nothing else |
+| Website | `dividend-tracker-web.service`: `next start` on `127.0.0.1:3001`, as `dividends`, at most 512 MB. It can write `data/` and nothing else. In its log, "Failed with result" means a real crash (a normal stop exits with 143, which the unit counts as clean), and systemd starts it again after 5 seconds |
 | Address | `deploy/dividend-tracker.caddy`, installed to `/etc/caddy/sites/`; answers 404 to `/api/refresh` from outside |
 | Daily fetch | `dividend-tracker-refresh.timer`, 7:00 AM Eastern, as a temporary account that has only the refresh secret |
 | Backup | `dividend-tracker-backup.timer`, 3:40 AM Eastern, as `dividends-backup`; the newest 7 are kept |
