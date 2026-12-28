@@ -2,15 +2,22 @@
 // infrastructure/ implements these: SqliteDividendStore (dividends.db) and
 // MassiveMarketData (the market-data API).
 
-import type { DividendRecord, Holding } from "../domain/dividends";
+import type { Account, DividendRecord, Holding } from "../domain/dividends";
 
-/** The owner's holdings, typed into the page. */
+/** The owner's accounts and the holdings in each, typed into the page. */
 export interface HoldingsStore {
-  /** Sorted by ticker. */
-  holdings(): Holding[];
-  /** Adds the ticker, or replaces its shares and cost. */
-  saveHolding(holding: Holding, at: string): void;
-  removeHolding(ticker: string): void;
+  /** In the order they were added; always at least one. */
+  accounts(): Account[];
+  /** Answers with the new account's id. */
+  addAccount(name: string, at: string): number;
+  renameAccount(id: number, name: string): void;
+  /** Removes the account and its holdings. */
+  removeAccount(id: number): void;
+  /** One account's, sorted by ticker. */
+  holdings(accountId: number): Holding[];
+  /** Adds the ticker to the account, or replaces its shares and cost there. */
+  saveHolding(accountId: number, holding: Holding, at: string): void;
+  removeHolding(accountId: number, ticker: string): void;
 }
 
 /** A ticker's last known close. */

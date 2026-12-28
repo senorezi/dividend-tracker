@@ -78,6 +78,103 @@
   font-weight: 500;
 }
 
+/* The accounts: the Job Tracker's tabs (Ink and an underline on the open one), then the
+   actions, over one hairline. The tabs scroll sideways when they don't fit. */
+.accounts {
+  margin: 0 0 16px;
+}
+
+.tabBar {
+  display: flex;
+  align-items: center;
+  gap: 0 24px;
+  border-bottom: 1px solid var(--border);
+}
+
+.tabs {
+  display: flex;
+  gap: 24px;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.tab {
+  flex-shrink: 0;
+  padding: 10px 0;
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  color: var(--text-secondary);
+  font-size: 14px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.tab:hover {
+  color: var(--text-primary);
+}
+
+.tab[aria-selected="true"] {
+  color: var(--text-primary);
+  font-weight: 600;
+  border-bottom-color: var(--text-primary);
+}
+
+.tab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  border-radius: 4px;
+}
+
+/* Add account right after the tabs; Rename and Remove, about the open one, at the far end */
+.accountActions {
+  display: flex;
+  flex: 1 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 16px;
+  min-height: 40px;
+  font-size: 13px;
+}
+
+.accountActions > .rowActionStrong {
+  margin-left: -8px;
+}
+
+.openActions {
+  margin-right: -8px;
+}
+
+.accountsFull {
+  color: var(--text-secondary);
+}
+
+/* Naming or removing an account, on a line of its own under the tabs */
+.accountTask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 12px;
+  font-size: 13px;
+}
+
+.accountTask[role="group"] {
+  align-items: center;
+}
+
+.nameInput {
+  width: 260px;
+  max-width: 100%;
+}
+
+/* Level with the field, under its label's line, like the button before it */
+.accountTask .besideField {
+  min-height: 36px;
+  margin: 21px 0 0;
+}
+
 .stack {
   display: flex;
   flex-direction: column;
@@ -491,8 +588,19 @@ th[aria-sort] .sortButton {
   margin: 0;
 }
 
-/* Phones: the ticker column stays in view while the table scrolls sideways */
+/* Phones: the account actions go under the tabs, and the ticker column stays in view
+   while the table scrolls sideways */
 @media (max-width: 640px) {
+  .tabBar {
+    flex-wrap: wrap;
+    border-bottom: 0;
+  }
+
+  .tabs {
+    flex-basis: 100%;
+    border-bottom: 1px solid var(--border);
+  }
+
   .table tbody th,
   .table thead th:first-child,
   .table tfoot th {

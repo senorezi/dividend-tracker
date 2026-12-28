@@ -2,6 +2,7 @@
 // sending, and the API checks again (app/api/_lib/holdings.ts). Plain zod, no React.
 import { z } from "zod";
 import type { Holding } from "@/core/domain/dividends";
+import { accountId } from "./accountInput";
 
 const TICKER = /^[A-Z0-9]+(\.[A-Z0-9]+)?$/;
 
@@ -43,11 +44,14 @@ const avgCost = z.preprocess(
     .refine(atMostSixDecimals, MESSAGES.avgCost),
 );
 
-/** The body of PUT /api/holdings. */
+/** A holding, as the form has it. */
 export const HoldingInput = z.object({ ticker, shares, avgCost });
 
-/** The query of DELETE /api/holdings?ticker=KO. */
-export const TickerQuery = z.object({ ticker });
+/** The body of PUT /api/holdings: a holding and the account it's in. */
+export const HoldingBody = HoldingInput.extend({ accountId });
+
+/** The query of DELETE /api/holdings?account=2&ticker=KO. */
+export const HoldingQuery = z.object({ account: accountId, ticker });
 
 /** The form's three fields, as typed. */
 export type HoldingFields = { ticker: string; shares: string; avgCost: string };
@@ -58,7 +62,7 @@ export type HoldingCheck =
 
 /**
  * The form's check before it sends: the holding, or a message per wrong field. When
- * adding, `existing` lists the tickers you hold, since adding one again would quietly
+ * adding, `existing` lists the tickers the account holds, since adding one again would quietly
  * replace it.
  */
 export function checkHolding(fields: HoldingFields, existing: readonly string[] = []): HoldingCheck {
@@ -73,7 +77,7 @@ export function checkHolding(fields: HoldingFields, existing: readonly string[] 
   }
   const holding = parsed.data;
   if (existing.includes(holding.ticker)) {
-    return { ok: false, errors: { ticker: `${holding.ticker} is already in your holdings. Use Edit to change it.` } };
+    return { ok: false, errors: { ticker: `${holding.ticker} is already in this account. Use Edit to change it.` } };
   }
   return { ok: true, holding };
 }

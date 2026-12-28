@@ -21,7 +21,7 @@ function routeFiles(dir: string): string[] {
 function problems(source: string): string[] {
   const found: string[] = [];
   if (/\b(Response\.json|new Response|NextResponse)\b/.test(source)) found.push("builds a Response itself");
-  if (!/\b(respondPrivate|refreshResponse|portfolioResponse|signInResponse|callbackResponse|signOutResponse|holdingsResponse)\(/.test(source)) {
+  if (!/\b(respondPrivate|refreshResponse|portfolioResponse|signInResponse|callbackResponse|signOutResponse|holdingsResponse|accountsResponse)\(/.test(source)) {
     found.push("answers without one of the private helpers");
   }
   return found;
@@ -41,8 +41,8 @@ describe("API routes", () => {
 
   it("all answer through the private helpers", () => {
     const files = DIRS.flatMap(routeFiles);
-    // portfolio, refresh, holdings; google, its callback, sign-out
-    expect(files.length).toBeGreaterThanOrEqual(6);
+    // portfolio, refresh, holdings, accounts; google, its callback, sign-out
+    expect(files.length).toBeGreaterThanOrEqual(7);
     const bad = files.flatMap((f) => problems(readFileSync(path.join(root, f), "utf8")).map((p) => `${f}: ${p}`));
     expect(bad).toEqual([]);
   });

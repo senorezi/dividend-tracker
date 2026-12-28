@@ -4,14 +4,14 @@ import { InvalidInputError } from "@/core/application/errors";
 import type { Holding, Portfolio } from "@/core/domain/dividends";
 
 const SITE = "https://dividends.carlcastillo.dev";
-const portfolio = { sample: false, rows: [] } as unknown as Portfolio;
+const portfolio = { sample: false, accounts: [] } as unknown as Portfolio;
 
 function deps(signedIn = true) {
   return {
     auth: { owner: (token: string | null) => (signedIn && token === "good" ? "owner@example.com" : null) },
     siteUrl: SITE,
-    save: vi.fn<(owner: string, h: Holding) => Portfolio>(() => portfolio),
-    remove: vi.fn<(owner: string, ticker: string) => Portfolio>(() => portfolio),
+    save: vi.fn<(owner: string, accountId: number, h: Holding) => Portfolio>(() => portfolio),
+    remove: vi.fn<(owner: string, accountId: number, ticker: string) => Portfolio>(() => portfolio),
   };
 }
 
@@ -28,7 +28,7 @@ function request(method: string, opts: { body?: unknown; query?: string; origin?
   });
 }
 
-const body = { ticker: "ko", shares: "120", avgCost: "58.40" };
+const body = { accountId: 2, ticker: "ko", shares: "120", avgCost: "58.40" };
 
 describe("holdingsResponse", () => {
   it("saves a holding (PUT) and answers with the new portfolio, uncached", async () => {
@@ -36,15 +36,15 @@ describe("holdingsResponse", () => {
     const res = await holdingsResponse(request("PUT", { body }), d);
     expect(res.status).toBe(200);
     expect(res.headers.get("Cache-Control")).toBe("private, no-store");
-    expect(d.save).toHaveBeenCalledWith("owner@example.com", { ticker: "KO", shares: 120, avgCost: 58.4 });
+    expect(d.save).toHaveBeenCalledWith("owner@example.com", 2, { ticker: "KO", shares: 120, avgCost: 58.4 });
     expect(await res.json()).toEqual(portfolio);
   });
 
-  it("removes a holding (DELETE ?ticker=)", async () => {
+  it("removes a holding (DELETE ?account=&ticker=)", async () => {
     const d = deps();
-    const res = await holdingsResponse(request("DELETE", { query: "?ticker=brk.b" }), d);
+    const res = await holdingsResponse(request("DELETE", { query: "?account=2&ticker=brk.b" }), d);
     expect(res.status).toBe(200);
-    expect(d.remove).toHaveBeenCalledWith("owner@example.com", "BRK.B");
+    expect(d.remove).toHaveBeenCalledWith("owner@example.com", 2, "BRK.B");
   });
 
   it("refuses without a valid session (401), saving nothing", async () => {
@@ -56,7 +56,7 @@ describe("holdingsResponse", () => {
       expect(d.save).not.toHaveBeenCalled();
     }
     const d = deps(false);
-    expect((await holdingsResponse(request("DELETE", { query: "?ticker=KO" }), d)).status).toBe(401);
+    expect((await holdingsResponse(request("DELETE", { query: "?account=2&ticker=KO" }), d)).status).toBe(401);
     expect(d.remove).not.toHaveBeenCalled();
     expect((await holdingsResponse(request("PUT", { body }), { ...deps(), auth: null })).status).toBe(401);
   });
@@ -71,7 +71,7 @@ describe("holdingsResponse", () => {
   });
 
   it("answers 400 to bad input, and to a body that isn't JSON", async () => {
-    for (const bad of [{ ...body, shares: "0" }, { ...body, ticker: "$KO" }, {}, "not json"]) {
+    for (const bad of [{ ...body, shares: "0" }, { ...body, ticker: "$KO" }, { ...body, accountId: undefined }, { ...body, accountId: 0 }, {}, "not json"]) {
       const d = deps();
       const res = await holdingsResponse(request("PUT", { body: bad }), d);
       expect(res.status).toBe(400);
@@ -79,7 +79,10 @@ describe("holdingsResponse", () => {
       expect(d.save).not.toHaveBeenCalled();
     }
     const d = deps();
-    expect((await holdingsResponse(request("DELETE", { query: "?ticker=" }), d)).status).toBe(400);
+    for (const query of ["?account=2&ticker=", "?ticker=KO", "?account=x&ticker=KO", "?account=-1&ticker=KO"]) {
+      expect((await holdingsResponse(request("DELETE", { query }), d)).status, query).toBe(400);
+    }
+    expect(d.remove).not.toHaveBeenCalled();
   });
 
   it("answers 400 with the use case's message when the list is full", async () => {

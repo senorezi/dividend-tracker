@@ -1,6 +1,6 @@
 # Dividend Tracker
 
-Your stock holdings, their value and each one's next dividend, from the previous trading day's close. Visitors see a sample; only the owner signs in, with Google. One of four portfolio projects (the portfolio, Past Discounts, this, the Job Tracker), each in its own public repository, all on one Hostinger server. The site is https://dividends.carlcastillo.dev.
+Your stock holdings in up to 5 accounts, their value and each one's next dividend, from the previous trading day's close. Visitors see a sample; only the owner signs in, with Google. One of four portfolio projects (the portfolio, Past Discounts, this, the Job Tracker), each in its own public repository, all on one Hostinger server. The site is https://dividends.carlcastillo.dev.
 
 **Read [docs/dividend-tracker.md](docs/dividend-tracker.md) before changing anything non-trivial.** It's the manual. Plans and results for changes are in [docs/updates/](docs/updates/), one file per change. Decisions are in [docs/adr/](docs/adr/README.md): a change that reverses one needs a new record.
 

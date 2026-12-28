@@ -4,7 +4,7 @@ import "server-only";
 
 import { makeAuth, type Auth } from "./core/application/auth";
 import { makeDividendUseCases, type DividendUseCases } from "./core/application/dividendUseCases";
-import { DEMO_HOLDINGS } from "./core/domain/demoPortfolio";
+import { DEMO_ACCOUNTS } from "./core/domain/demoPortfolio";
 import { GoogleIdentity } from "./infrastructure/auth/GoogleIdentity";
 import { HmacSigner } from "./infrastructure/auth/HmacSigner";
 import { authReady, loadConfig } from "./infrastructure/config";
@@ -25,7 +25,7 @@ export function dividendServices(): DividendUseCases {
       market: store,
       source: new MassiveMarketData({ apiKey: config.massiveApiKey }),
       clock: { now: () => new Date() },
-      demo: DEMO_HOLDINGS,
+      demo: DEMO_ACCOUNTS,
     });
   }
   return dividends;

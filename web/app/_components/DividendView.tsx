@@ -1,21 +1,26 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Portfolio } from "@/core/domain/dividends";
+import { currentTab, type TabKey, tabFromSearch, tabKeys } from "@/lib/accountTabs";
 import { statusLine } from "@/lib/dividendText";
-import { PORTFOLIO_API, SIGN_IN_PAGE, SIGN_OUT } from "@/lib/routes";
+import { accountPath, PORTFOLIO_API, SIGN_IN_PAGE, SIGN_OUT } from "@/lib/routes";
+import AccountTabs, { PANEL_ID, tabId } from "./AccountTabs";
 import HoldingsTable from "./HoldingsTable";
 import PayoutChart from "./PayoutChart";
 import styles from "./dividends.module.css";
 
 /**
  * Loads the portfolio (never cached: it's the owner's when signed in, the sample otherwise)
- * and shows the chart over the table, under a line saying which one it is.
+ * and shows a tab per account, each with the chart over the table, under a line saying which
+ * portfolio it is. Every account comes in one response, so switching asks for nothing.
  */
 export default function DividendView() {
   const [portfolio, setPortfolio] = useState<Portfolio | null>(null);
+  const [tab, setTab] = useState<TabKey | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const focusTicker = useRef(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -23,7 +28,9 @@ export default function DividendView() {
       .then(async (res) => {
         const body = await res.json();
         if (!res.ok) throw new Error(body.error ?? `Request failed (${res.status})`);
-        setPortfolio(body as Portfolio);
+        const loaded = body as Portfolio;
+        setPortfolio(loaded);
+        setTab(tabFromSearch(window.location.search, tabKeys(loaded.accounts)));
       })
       .catch((err: Error) => {
         if (err.name !== "AbortError") setError(err.message);
@@ -31,10 +38,34 @@ export default function DividendView() {
     return () => controller.abort();
   }, []);
 
+  // A new account opens ready for its first holding, once its form is on the page.
+  useEffect(() => {
+    if (!focusTicker.current) return;
+    focusTicker.current = false;
+    document.getElementById("add-ticker")?.focus();
+  });
+
+  /** Opens a tab and puts it in the address, so a reload or a bookmark comes back to it. */
+  function openTab(key: TabKey) {
+    setTab(key);
+    window.history.replaceState(null, "", accountPath(key));
+  }
+
+  function accountsChanged(next: Portfolio, key: TabKey, added = false) {
+    setPortfolio(next);
+    openTab(key);
+    focusTicker.current = added;
+  }
+
   if (error) return <p className={styles.error}>Couldn&rsquo;t load the portfolio: {error}</p>;
   if (!portfolio) return <p className={styles.empty}>Loading…</p>;
 
   const status = statusLine(portfolio);
+  const keys = tabKeys(portfolio.accounts);
+  const open = currentTab(keys, tab);
+  const account = portfolio.accounts.find((a) => a.id === open);
+  const combined = !account;
+  const view = account ?? portfolio.combined ?? portfolio.accounts[0];
   return (
     <>
       <div className={styles.status}>
@@ -57,14 +88,25 @@ export default function DividendView() {
         )}
         <p className={status.warning ? styles.warning : undefined}>{status.text}</p>
       </div>
-      <div className={styles.stack}>
-        <PayoutChart points={portfolio.payouts} today={portfolio.today} hasHoldings={portfolio.rows.length > 0} />
+      <AccountTabs
+        accounts={portfolio.accounts}
+        keys={keys}
+        open={open}
+        onOpen={openTab}
+        editable={!portfolio.sample}
+        onChange={accountsChanged}
+      />
+      <div id={PANEL_ID} role="tabpanel" aria-labelledby={tabId(open)} className={styles.stack}>
+        <PayoutChart points={view.payouts} today={portfolio.today} hasHoldings={view.rows.length > 0} combined={combined} />
+        {/* A table per tab: an edit begun in one account must not carry over to the same ticker in another. */}
         <HoldingsTable
-          rows={portfolio.rows}
-          totals={portfolio.totals}
+          key={open}
+          rows={view.rows}
+          totals={view.totals}
           today={portfolio.today}
-          editable={!portfolio.sample}
-          onChange={setPortfolio}
+          account={portfolio.sample ? undefined : account}
+          combined={combined}
+          onChange={portfolio.sample ? undefined : setPortfolio}
         />
       </div>
     </>

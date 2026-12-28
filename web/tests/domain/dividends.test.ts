@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  combinedHoldings,
   type DividendRecord,
   marketDate,
   nextPayout,
+  normalizeAccountName,
   normalizeTicker,
   payoutPoints,
   portfolioRows,
@@ -276,5 +278,60 @@ describe("normalizeTicker", () => {
   it("trims and uppercases, keeping a class suffix", () => {
     expect(normalizeTicker("  ko ")).toBe("KO");
     expect(normalizeTicker("brk.b")).toBe("BRK.B");
+  });
+});
+
+describe("combinedHoldings", () => {
+  const account = (id: number, ...holdings: { ticker: string; shares: number; avgCost: number }[]) => ({
+    id,
+    name: `Account ${id}`,
+    holdings,
+  });
+
+  it("adds up a ticker's shares and weights its cost by them", () => {
+    const all = combinedHoldings([
+      account(1, { ticker: "VZ", shares: 5, avgCost: 40 }, { ticker: "KO", shares: 10, avgCost: 50 }),
+      account(2, { ticker: "KO", shares: 30, avgCost: 60 }),
+      account(3),
+    ]);
+    expect(all).toEqual([
+      { ticker: "KO", shares: 40, avgCost: 57.5 },
+      { ticker: "VZ", shares: 5, avgCost: 40 },
+    ]);
+  });
+
+  it("keeps fractional shares free of floating-point dust", () => {
+    const [ko] = combinedHoldings([
+      account(1, { ticker: "KO", shares: 0.1, avgCost: 50 }),
+      account(2, { ticker: "KO", shares: 0.2, avgCost: 50 }),
+    ]);
+    expect(ko.shares).toBe(0.3);
+    expect(ko.avgCost).toBeCloseTo(50, 9);
+  });
+
+  it("gives the same totals as the accounts added together", () => {
+    const accounts = [
+      account(1, { ticker: "KO", shares: 1000.123456, avgCost: 58.41 }, { ticker: "O", shares: 3, avgCost: 51.3 }),
+      account(2, { ticker: "KO", shares: 7.654321, avgCost: 61.257 }),
+    ];
+    const quotes = new Map<string, Quote>([
+      ["KO", { close: 93.38, asOf: "2026-12-18", status: "ok" }],
+      ["O", { close: 58.14, asOf: "2026-12-18", status: "ok" }],
+    ]);
+    const totals = (h: Parameters<typeof portfolioRows>[0]) =>
+      portfolioTotals(portfolioRows(h, quotes, [div({ payDate: "2027-01-15" })], "2026-12-21"));
+    const each = accounts.map((a) => totals(a.holdings));
+    const all = totals(combinedHoldings(accounts));
+    for (const key of ["value", "cost", "gain", "nextPayouts"] as const) {
+      expect(all[key], key).toBeCloseTo(each[0][key] + each[1][key], 4);
+    }
+    expect(all.nextPayouts).toBeGreaterThan(0);
+  });
+});
+
+describe("normalizeAccountName", () => {
+  it("trims, and turns runs of spaces into one", () => {
+    expect(normalizeAccountName("  Roth \t  IRA ")).toBe("Roth IRA");
+    expect(normalizeAccountName("   ")).toBe("");
   });
 });

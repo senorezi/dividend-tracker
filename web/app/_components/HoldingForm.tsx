@@ -1,7 +1,7 @@
 "use client";
 
 import { type FormEvent, type RefObject, useState } from "react";
-import type { Portfolio } from "@/core/domain/dividends";
+import type { Account, Portfolio } from "@/core/domain/dividends";
 import { checkHolding, type HoldingFields } from "@/lib/holdingInput";
 import { putHolding } from "./holdingsApi";
 import styles from "./dividends.module.css";
@@ -15,7 +15,9 @@ const FIELDS: { key: keyof HoldingFields; label: string; hint?: string }[] = [
 ];
 
 type Props = {
-  /** Tickers you hold, so adding one again is caught before it replaces the row. */
+  /** Where the holding goes. */
+  account: Account;
+  /** Tickers the account holds, so adding one again is caught before it replaces the row. */
   existing: string[];
   onSaved: (portfolio: Portfolio, message: string) => void;
   /** The ticker field, so the table can move focus here after a removal. */
@@ -23,7 +25,7 @@ type Props = {
 };
 
 /** "Add holding": three labeled fields and a button above the table. Signed in only. */
-export default function HoldingForm({ existing, onSaved, tickerRef }: Props) {
+export default function HoldingForm({ account, existing, onSaved, tickerRef }: Props) {
   const [fields, setFields] = useState<HoldingFields>(EMPTY);
   const [errors, setErrors] = useState<Partial<Record<keyof HoldingFields, string>>>({});
   const [failure, setFailure] = useState<string | null>(null);
@@ -44,9 +46,9 @@ export default function HoldingForm({ existing, onSaved, tickerRef }: Props) {
     setErrors({});
     setBusy(true);
     try {
-      const portfolio = await putHolding(check.holding);
+      const portfolio = await putHolding(account.id, check.holding);
       setFields(EMPTY);
-      onSaved(portfolio, `Added ${check.holding.ticker}.`);
+      onSaved(portfolio, `Added ${check.holding.ticker} to ${account.name}.`);
       tickerRef.current?.focus();
     } catch (err) {
       setFailure((err as Error).message);

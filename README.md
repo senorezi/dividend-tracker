@@ -1,6 +1,6 @@
 # Dividend Tracker
 
-Your stock holdings, each one's value, gain or loss, and next dividend, from the previous trading day's close. Visitors see a sample portfolio with real prices and dividends; the owner signs in with Google to see and edit theirs.
+Your stock holdings in up to 5 accounts, each holding's value, gain or loss, and next dividend, from the previous trading day's close. Visitors see a sample portfolio with real prices and dividends; the owner signs in with Google to see and edit theirs.
 
 It's a portfolio project: a small Next.js site built with clean architecture, a hand-written OAuth sign-in, and a once-a-day fetch from a rate-limited market-data API.
 
@@ -16,12 +16,13 @@ flowchart LR
     B["browser"] -->|"GET /api/portfolio"| P["portfolio use case"]
     P --> D
     B -->|"Sign in with Google<br/>(PKCE, signed cookie)"| G["Google"]
-    B -->|"PUT / DELETE /api/holdings<br/>(signed in)"| H["holdings use cases"]
+    B -->|"change /api/holdings, /api/accounts<br/>(signed in)"| H["holdings and accounts<br/>use cases"]
     H --> D
 ```
 
 - **Prices are a day old on purpose.** One fetch a morning, two API calls whatever the number of holdings, so a page view never touches the API's rate limit.
 - **The next dividend** is the announced one when there is one; otherwise it's estimated from the last payment (quarterly, monthly or weekly) and drawn as a dashed bar.
+- **A tab per account,** such as a brokerage account and a Roth IRA, and one that adds them together.
 - **Only the owner signs in.** Everyone else sees a sample portfolio: real tickers, prices and dividends, made-up shares and costs. Every API response is `private, no-store`.
 
 The reasoning behind each choice is in [the decision records](docs/adr/README.md).

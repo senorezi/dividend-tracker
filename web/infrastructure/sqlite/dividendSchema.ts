@@ -1,9 +1,10 @@
-// dividends.db: the Dividend Tracker's own database. The website owns this
-// schema (Python never opens the file), and creates the tables on first open.
-// Separate from public.db and the private email database on purpose: tracker
-// publish never sees it, so holdings can't reach the public data.
+// dividends.db: the Dividend Tracker's own database. The website owns this schema and
+// brings the file up to date when it opens it: each step below runs once, in order, and
+// PRAGMA user_version counts the steps done. To change the schema, add a step at the
+// end; never edit one that has run on the server.
 
-export const DIVIDEND_SCHEMA = `
+/** The tables as they were first. A file from before steps were counted already has them. */
+const FIRST_TABLES = `
 CREATE TABLE IF NOT EXISTS holdings (
   ticker     TEXT PRIMARY KEY,   -- "KO", "BRK.B"
   shares     REAL NOT NULL,      -- fractional shares allowed
@@ -39,3 +40,32 @@ CREATE TABLE IF NOT EXISTS refresh_runs (
   error       TEXT
 );
 `;
+
+/**
+ * Accounts: a ticker is unique within one, not overall. SQLite can't change a primary
+ * key, so holdings is rebuilt, and what was there goes into the first account.
+ */
+const ACCOUNTS = `
+CREATE TABLE accounts (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,  -- never reused, so an old window can't write to a newer account
+  name       TEXT NOT NULL COLLATE NOCASE UNIQUE,
+  created_at TEXT NOT NULL       -- ISO 8601 UTC
+);
+INSERT INTO accounts (id, name, created_at)
+  VALUES (1, 'Individual Brokerage', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
+
+CREATE TABLE holdings_new (
+  account_id INTEGER NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
+  ticker     TEXT NOT NULL,      -- "KO", "BRK.B"
+  shares     REAL NOT NULL,      -- fractional shares allowed
+  avg_cost   REAL NOT NULL,      -- per share, USD
+  updated_at TEXT NOT NULL,      -- ISO 8601 UTC
+  PRIMARY KEY (account_id, ticker)
+);
+INSERT INTO holdings_new (account_id, ticker, shares, avg_cost, updated_at)
+  SELECT 1, ticker, shares, avg_cost, updated_at FROM holdings;
+DROP TABLE holdings;
+ALTER TABLE holdings_new RENAME TO holdings;
+`;
+
+export const SCHEMA_STEPS: readonly string[] = [FIRST_TABLES, ACCOUNTS];

@@ -7,8 +7,17 @@ import { addDays, localDate } from "./dates";
 /** US markets' time zone: "today" and "yesterday's close" are Eastern dates. */
 export const MARKET_TIME_ZONE = "America/New_York";
 
-/** The most holdings the page keeps, so the chart and the table stay readable (the fetch is 2 calls at any size). */
+/** The most holdings an account keeps, so its chart and table stay readable. */
 export const MAX_HOLDINGS = 50;
+
+/** The most accounts, so the tabs fit in a row. */
+export const MAX_ACCOUNTS = 5;
+
+/** A named group of holdings, such as "Roth IRA": a tab on the page. */
+export type Account = { id: number; name: string };
+
+/** An account with what's in it. */
+export type AccountHoldings = Account & { holdings: readonly Holding[] };
 
 export type Holding = {
   ticker: string;
@@ -58,6 +67,11 @@ export function marketDate(now: Date): string {
 /** "  brk.b " -> "BRK.B", as the API writes tickers. */
 export function normalizeTicker(raw: string): string {
   return raw.trim().toUpperCase();
+}
+
+/** "  Roth   IRA " -> "Roth IRA". */
+export function normalizeAccountName(raw: string): string {
+  return raw.trim().replace(/\s+/g, " ");
 }
 
 /** A date some months later, kept on its day of the month, or the month's last day (Jan 31 + 1 -> Feb 28). */
@@ -180,17 +194,42 @@ export type PayoutPoint = {
   basedOn: string | null;
 };
 
-/** What the page shows: the sample or the owner's holdings. */
-export type Portfolio = {
-  sample: boolean;
-  today: string;
+/** What a tab shows: the table, its totals and the chart's bars. */
+export type PortfolioView = {
   rows: PortfolioRow[];
   totals: PortfolioTotals;
   payouts: PayoutPoint[];
-  /** The newest close among the holdings; null before the first fetch. */
+};
+
+export type AccountPortfolio = Account & PortfolioView;
+
+/** What the page shows: the sample or the owner's accounts. */
+export type Portfolio = {
+  sample: boolean;
+  today: string;
+  /** In the order they were added; never empty. */
+  accounts: AccountPortfolio[];
+  /** The accounts added together, one row per ticker; null with only one account. */
+  combined: PortfolioView | null;
+  /** The newest close among all the holdings; null before the first fetch. */
   pricesAsOf: string | null;
   lastRun: { startedAt: string; finishedAt: string | null; error: string | null } | null;
 };
+
+/**
+ * Several accounts as one: a row per ticker, by ticker, with its shares added up and its
+ * average cost weighted by them. The cost isn't rounded, so the totals match the accounts'.
+ */
+export function combinedHoldings(accounts: readonly AccountHoldings[]): Holding[] {
+  const byTicker = new Map<string, { shares: number; cost: number }>();
+  for (const h of accounts.flatMap((a) => a.holdings)) {
+    const sum = byTicker.get(h.ticker) ?? { shares: 0, cost: 0 };
+    byTicker.set(h.ticker, { shares: sum.shares + h.shares, cost: sum.cost + h.shares * h.avgCost });
+  }
+  return [...byTicker]
+    .map(([ticker, { shares, cost }]) => ({ ticker, shares: round(shares), avgCost: cost / shares }))
+    .sort((a, b) => a.ticker.localeCompare(b.ticker));
+}
 
 /** Each holding's value, gain and next dividend, in the order given. */
 export function portfolioRows(

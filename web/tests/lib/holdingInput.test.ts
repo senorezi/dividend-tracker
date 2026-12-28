@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkHolding, HoldingInput, TickerQuery } from "@/lib/holdingInput";
+import { checkHolding, HoldingBody, HoldingInput, HoldingQuery } from "@/lib/holdingInput";
 
 const good = { ticker: "ko", shares: "120", avgCost: "58.40" };
 
@@ -45,11 +45,16 @@ describe("HoldingInput: avg cost", () => {
   });
 });
 
-describe("TickerQuery", () => {
-  it("normalizes the ticker to remove", () => {
-    expect(TickerQuery.parse({ ticker: "brk.b" })).toEqual({ ticker: "BRK.B" });
-    expect(TickerQuery.safeParse({}).success).toBe(false);
-    expect(TickerQuery.safeParse({ ticker: "A B" }).success).toBe(false);
+describe("HoldingBody and HoldingQuery", () => {
+  it("say which account, and normalize the ticker", () => {
+    expect(HoldingBody.parse({ ...good, accountId: 2 })).toEqual({ accountId: 2, ticker: "KO", shares: 120, avgCost: 58.4 });
+    expect(HoldingQuery.parse({ account: "2", ticker: "brk.b" })).toEqual({ account: 2, ticker: "BRK.B" });
+  });
+
+  it("refuse a missing account or a bad ticker", () => {
+    expect(HoldingBody.safeParse(good).success).toBe(false);
+    expect(HoldingQuery.safeParse({ ticker: "KO" }).success).toBe(false);
+    expect(HoldingQuery.safeParse({ account: "2", ticker: "A B" }).success).toBe(false);
   });
 });
 
@@ -70,6 +75,6 @@ describe("checkHolding", () => {
 
   it("refuses a ticker already in the list when adding", () => {
     const result = checkHolding({ ...good, ticker: "ko" }, ["KO", "VZ"]);
-    expect(result).toEqual({ ok: false, errors: { ticker: "KO is already in your holdings. Use Edit to change it." } });
+    expect(result).toEqual({ ok: false, errors: { ticker: "KO is already in this account. Use Edit to change it." } });
   });
 });

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  accountPath,
+  ACCOUNTS_API,
   GOOGLE_CALLBACK,
   HOLDINGS_API,
   HOME,
@@ -17,6 +19,11 @@ describe("pages", () => {
     expect(SIGN_IN_PAGE).toBe("/sign-in");
   });
 
+  it("keeps the open account in the address, by its number only", () => {
+    expect(accountPath("all")).toBe("/");
+    expect(accountPath(2)).toBe("/?account=2");
+  });
+
   it("links back to the portfolio over https", () => {
     expect(PORTFOLIO_URL).toBe("https://carlcastillo.dev");
   });
@@ -25,6 +32,7 @@ describe("pages", () => {
 describe("API routes", () => {
   it("are under /api/, where Caddy keeps the refresh endpoint closed from outside", () => {
     expect(PORTFOLIO_API).toBe("/api/portfolio");
+    expect(ACCOUNTS_API).toBe("/api/accounts");
     expect(HOLDINGS_API).toBe("/api/holdings");
     expect(REFRESH_API).toBe("/api/refresh");
   });

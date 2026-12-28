@@ -282,6 +282,11 @@ One bar per holding's next payout, sorted by pay date, in series color 1 only: o
 ### Holdings table (Dividend Calculator)
 The sortable table pattern above: one row per ticker, numbers right-aligned in tabular figures, and a totals row in the footer. Gain/loss is signed text in Ink (a real minus sign), never red or green. An estimated next payout carries an **estimated** tag in the Tags style with a dashed border. Notes a sighted reader gets from a tooltip (an estimate's basis, a missing price) are also in the row as screen-reader text. Under 640px the ticker column sticks while the table scrolls sideways.
 
+### Account tabs (Dividend Tracker)
+Between the status line and the chart: the Job Tracker's tabs, 14px Pencil Gray over a hairline, the open one Ink, weight 600, with a 2px Ink underline. No color per account. **All accounts** comes first once there are two. When they don't fit, the tabs scroll sideways and the open one stays in view.
+
+Signed in, **Add account** (Ink, 600) follows the tabs, and **Rename** and **Remove** sit at the far end in the table's quiet button style; under 640px all three go on a line below. Naming an account opens one 36px field on its own line under the tabs, with a filled **Add** or **Save** and a quiet **Cancel**. Removing asks on the same line: "Remove Roth IRA and its 12 holdings?" **Remove** / **Keep**. At 5 accounts, a Pencil Gray note takes Add account's place. No modals, and no × on a tab.
+
 ### Holdings editing (Dividend Calculator, signed in)
 **Add holding** sits in the Holdings card between the note and the table: three fields in a row that wraps (Ticker 128px, uppercase as you type; Shares and Avg cost 136px, right-aligned, tabular), each with a 13px Pencil Gray label above, then the one filled button on the page: **Add holding**, Ink fill with Card White text, 36px, 8px corners. Fields are 36px with a 1px Pencil Gray border and 8px corners; a wrong one gets a 2px Ink border and its message under it in 12px Ink, weight 500. No red anywhere: the message carries the meaning.
 

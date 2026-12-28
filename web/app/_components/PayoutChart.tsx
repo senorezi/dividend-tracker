@@ -8,7 +8,13 @@ import { formatDayIn, formatMoney } from "@/lib/format";
 import { CHROME, SERIES_COLORS, useColorScheme } from "@/lib/palette";
 import styles from "./dividends.module.css";
 
-type Props = { points: PayoutPoint[]; today: string; hasHoldings: boolean };
+type Props = {
+  points: PayoutPoint[];
+  today: string;
+  hasHoldings: boolean;
+  /** Every account added together, not one of them. */
+  combined?: boolean;
+};
 
 /** Width per bar's slot: below this the chart scrolls sideways rather than squeeze its labels. */
 const SLOT_PX = 64;
@@ -38,7 +44,7 @@ function Swatch({ color, estimated }: { color: string; estimated: boolean }) {
  * Announced dividends are solid bars; estimates are dashed outlines (the site's mark
  * for a guess). One series, so one color and no legend; the table has every number.
  */
-export default function PayoutChart({ points, today, hasHoldings }: Props) {
+export default function PayoutChart({ points, today, hasHoldings, combined = false }: Props) {
   const scheme = useColorScheme();
   const chrome = CHROME[scheme];
   const color = SERIES_COLORS[scheme][0];
@@ -58,7 +64,11 @@ export default function PayoutChart({ points, today, hasHoldings }: Props) {
 
       {points.length === 0 ? (
         <p className={styles.empty}>
-          {hasHoldings ? "None of these holdings has a dividend coming." : "No holdings yet."}
+          {hasHoldings
+            ? "None of these holdings has a dividend coming."
+            : combined
+              ? "No holdings yet."
+              : "No holdings in this account yet."}
         </p>
       ) : (
         <>

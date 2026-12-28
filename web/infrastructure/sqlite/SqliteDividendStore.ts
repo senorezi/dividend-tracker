@@ -6,8 +6,8 @@ import type {
   RefreshRun,
   StoredPrice,
 } from "../../core/application/dividendPorts";
-import type { DividendRecord, Holding } from "../../core/domain/dividends";
-import { DIVIDEND_SCHEMA } from "./dividendSchema";
+import type { Account, DividendRecord, Holding } from "../../core/domain/dividends";
+import { SCHEMA_STEPS } from "./dividendSchema";
 
 type RunRow = {
   id: number;
@@ -18,16 +18,32 @@ type RunRow = {
   error: string | null;
 };
 
-/** dividends.db, read-write: the owner's holdings, prices, dividends and the fetch log. */
+/** dividends.db, read-write: the owner's accounts and holdings, prices, dividends and the fetch log. */
 export class SqliteDividendStore implements HoldingsStore, MarketDataStore {
   private readonly db: DatabaseSync;
 
   constructor(file: string) {
     this.db = new DatabaseSync(file);
     // A reader (the page) and the morning fetch may overlap: WAL lets them, and the
-    // busy timeout waits out a write instead of failing.
-    this.db.exec("PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;");
-    this.db.exec(DIVIDEND_SCHEMA);
+    // busy timeout waits out a write instead of failing. Foreign keys (on by default in
+    // node:sqlite) take an account's holdings with it.
+    this.db.exec("PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON;");
+    try {
+      this.upgrade();
+    } catch (err) {
+      this.db.close();
+      throw err;
+    }
+  }
+
+  /** Runs the schema steps this file hasn't had, all or none of them. */
+  private upgrade(): void {
+    this.transaction(() => {
+      const done = this.all<{ user_version: number }>("PRAGMA user_version")[0].user_version;
+      if (done >= SCHEMA_STEPS.length) return;
+      for (const step of SCHEMA_STEPS.slice(done)) this.db.exec(step);
+      this.db.exec(`PRAGMA user_version = ${SCHEMA_STEPS.length}`);
+    });
   }
 
   close(): void {
@@ -53,15 +69,36 @@ export class SqliteDividendStore implements HoldingsStore, MarketDataStore {
     }
   }
 
-  holdings(): Holding[] {
-    return this.all<Holding>("SELECT ticker, shares, avg_cost AS avgCost FROM holdings ORDER BY ticker");
+  accounts(): Account[] {
+    return this.all<Account>("SELECT id, name FROM accounts ORDER BY id");
   }
 
-  saveHolding(h: Holding, at: string): void {
+  addAccount(name: string, at: string): number {
+    const result = this.db.prepare("INSERT INTO accounts (name, created_at) VALUES (?, ?)").run(name, at);
+    return Number(result.lastInsertRowid);
+  }
+
+  renameAccount(id: number, name: string): void {
+    this.run("UPDATE accounts SET name = ? WHERE id = ?", name, id);
+  }
+
+  removeAccount(id: number): void {
+    this.run("DELETE FROM accounts WHERE id = ?", id);
+  }
+
+  holdings(accountId: number): Holding[] {
+    return this.all<Holding>(
+      "SELECT ticker, shares, avg_cost AS avgCost FROM holdings WHERE account_id = ? ORDER BY ticker",
+      accountId,
+    );
+  }
+
+  saveHolding(accountId: number, h: Holding, at: string): void {
     this.run(
-      `INSERT INTO holdings (ticker, shares, avg_cost, updated_at) VALUES (?, ?, ?, ?)
-       ON CONFLICT (ticker) DO UPDATE SET shares = excluded.shares, avg_cost = excluded.avg_cost,
+      `INSERT INTO holdings (account_id, ticker, shares, avg_cost, updated_at) VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT (account_id, ticker) DO UPDATE SET shares = excluded.shares, avg_cost = excluded.avg_cost,
          updated_at = excluded.updated_at`,
+      accountId,
       h.ticker,
       h.shares,
       h.avgCost,
@@ -69,8 +106,8 @@ export class SqliteDividendStore implements HoldingsStore, MarketDataStore {
     );
   }
 
-  removeHolding(ticker: string): void {
-    this.run("DELETE FROM holdings WHERE ticker = ?", ticker);
+  removeHolding(accountId: number, ticker: string): void {
+    this.run("DELETE FROM holdings WHERE account_id = ? AND ticker = ?", accountId, ticker);
   }
 
   saveMarketData(u: MarketDataUpdate): void {

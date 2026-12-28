@@ -1,45 +1,35 @@
-import type { Auth } from "@/core/application/auth";
 import type { Holding, Portfolio } from "@/core/domain/dividends";
-import { HoldingInput, TickerQuery } from "@/lib/holdingInput";
-import { readCookie, SESSION_COOKIE } from "./cookies";
+import { HoldingBody, HoldingQuery } from "@/lib/holdingInput";
+import { jsonBody, type OwnerDeps, ownerOf, refuse } from "./ownerRequest";
 import { paramsOf } from "./params";
-import { PRIVATE_CACHE_CONTROL, respondPrivate } from "./respond";
+import { respondPrivate } from "./respond";
 
-export type HoldingsDeps = {
-  auth: Pick<Auth, "owner"> | null;
-  /** SITE_URL: the only Origin allowed to change holdings. */
-  siteUrl: string;
-  save: (owner: string, holding: Holding) => Portfolio;
-  remove: (owner: string, ticker: string) => Portfolio;
+export type HoldingsDeps = OwnerDeps & {
+  save: (owner: string, accountId: number, holding: Holding) => Portfolio;
+  remove: (owner: string, accountId: number, ticker: string) => Portfolio;
 };
 
-const refuse = (status: number, error: string) =>
-  Response.json({ error }, { status, headers: { "Cache-Control": PRIVATE_CACHE_CONTROL } });
-
 /**
- * PUT /api/holdings (a JSON body: ticker, shares, avgCost) adds or
- * changes a holding; DELETE ?ticker=KO removes one. Both answer with your portfolio.
- * They need a valid session (401) and an Origin header equal to SITE_URL (403): with the
- * cookie's SameSite=Lax, that keeps another site from changing your holdings. Bad input
- * is a 400. Always "private, no-store".
+ * PUT /api/holdings (a JSON body: accountId, ticker, shares, avgCost) adds or changes a
+ * holding in an account; DELETE ?account=2&ticker=KO removes one. Both answer with your
+ * portfolio, after ownerOf's checks. Bad input is a 400. Always "private, no-store".
  */
 export async function holdingsResponse(request: Request, deps: HoldingsDeps): Promise<Response> {
-  const owner = deps.auth?.owner(readCookie(request.headers.get("cookie"), SESSION_COOKIE)) ?? null;
-  if (!owner) return refuse(401, "Sign in to change holdings.");
-  if (request.headers.get("origin") !== deps.siteUrl) return refuse(403, "Not allowed from this page.");
+  const who = ownerOf(request, deps, "holdings");
+  if ("refusal" in who) return who.refusal;
 
   if (request.method === "PUT") {
-    let body: unknown = null;
-    try {
-      body = await request.json();
-    } catch {
-      // Not JSON: HoldingInput refuses null with a 400.
-    }
-    return respondPrivate(() => deps.save(owner, HoldingInput.parse(body)));
+    const body = await jsonBody(request);
+    return respondPrivate(() => {
+      const { accountId, ...holding } = HoldingBody.parse(body);
+      return deps.save(who.owner, accountId, holding);
+    });
   }
   if (request.method === "DELETE") {
-    const query = paramsOf(new URL(request.url).searchParams);
-    return respondPrivate(() => deps.remove(owner, TickerQuery.parse(query).ticker));
+    return respondPrivate(() => {
+      const { account, ticker } = HoldingQuery.parse(paramsOf(new URL(request.url).searchParams));
+      return deps.remove(who.owner, account, ticker);
+    });
   }
   return refuse(405, "Use PUT or DELETE.");
 }

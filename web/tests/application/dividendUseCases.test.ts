@@ -10,21 +10,43 @@ import type {
 } from "@/core/application/dividendPorts";
 import { makeDividendUseCases } from "@/core/application/dividendUseCases";
 import { InvalidInputError } from "@/core/application/errors";
-import { type DividendRecord, type Holding, MAX_HOLDINGS } from "@/core/domain/dividends";
+import { type Account, type AccountHoldings, type DividendRecord, type Holding, MAX_ACCOUNTS, MAX_HOLDINGS } from "@/core/domain/dividends";
 
 /** Holdings and market data in memory; records what was saved. */
 class FakeStore implements HoldingsStore, MarketDataStore {
   saved: MarketDataUpdate[] = [];
   runs: RefreshRun[] = [];
-  constructor(private list: Holding[] = []) {}
-  holdings() {
-    return [...this.list];
+  private list: AccountHoldings[];
+  private nextId: number;
+  /** One account (id 1) with these holdings, then any others. */
+  constructor(first: Holding[] = [], ...others: AccountHoldings[]) {
+    this.list = [{ id: 1, name: "Individual Brokerage", holdings: first }, ...others];
+    this.nextId = this.list.length + 1;
   }
-  saveHolding(h: Holding) {
-    this.list = [...this.list.filter((x) => x.ticker !== h.ticker), h];
+  accounts(): Account[] {
+    return this.list.map(({ id, name }) => ({ id, name }));
   }
-  removeHolding(ticker: string) {
-    this.list = this.list.filter((x) => x.ticker !== ticker);
+  addAccount(name: string) {
+    this.list.push({ id: this.nextId, name, holdings: [] });
+    return this.nextId++;
+  }
+  renameAccount(id: number, name: string) {
+    this.list = this.list.map((a) => (a.id === id ? { ...a, name } : a));
+  }
+  removeAccount(id: number) {
+    this.list = this.list.filter((a) => a.id !== id);
+  }
+  holdings(accountId: number): Holding[] {
+    return [...(this.list.find((a) => a.id === accountId)?.holdings ?? [])];
+  }
+  private change(accountId: number, work: (h: readonly Holding[]) => Holding[]) {
+    this.list = this.list.map((a) => (a.id === accountId ? { ...a, holdings: work(a.holdings) } : a));
+  }
+  saveHolding(accountId: number, h: Holding) {
+    this.change(accountId, (list) => [...list.filter((x) => x.ticker !== h.ticker), h]);
+  }
+  removeHolding(accountId: number, ticker: string) {
+    this.change(accountId, (list) => list.filter((x) => x.ticker !== ticker));
   }
   saveMarketData(update: MarketDataUpdate) {
     this.saved.push(update);
@@ -72,10 +94,18 @@ class FakeMarket implements MarketData {
 
 // 7:00 AM Eastern on Monday, Dec 21, 2026.
 const NOW = new Date("2026-12-21T12:00:00Z");
-const DEMO: Holding[] = [
-  { ticker: "KO", shares: 10, avgCost: 50 },
-  { ticker: "O", shares: 10, avgCost: 50 },
+const DEMO: AccountHoldings[] = [
+  {
+    id: 1,
+    name: "Sample one",
+    holdings: [
+      { ticker: "KO", shares: 10, avgCost: 50 },
+      { ticker: "O", shares: 10, avgCost: 50 },
+    ],
+  },
+  { id: 2, name: "Sample two", holdings: [{ ticker: "O", shares: 4, avgCost: 60 }] },
 ];
+const ROTH = (...holdings: Holding[]): AccountHoldings => ({ id: 2, name: "Roth IRA", holdings });
 
 function setup(store: FakeStore, market: FakeMarket, now = NOW) {
   return makeDividendUseCases({ holdings: store, market: store, source: market, clock: { now: () => now }, demo: DEMO });
@@ -93,6 +123,14 @@ describe("refreshMarketData", () => {
       ["KO", "MSFT", "O"],
       ["KO", "MSFT", "O"],
     ]);
+  });
+
+  it("fetches a ticker held in two accounts once, and every account's tickers", async () => {
+    const ko = { ticker: "KO", shares: 1, avgCost: 1 };
+    const store = new FakeStore([ko], ROTH(ko, { ticker: "PEP", shares: 1, avgCost: 1 }));
+    const market = new FakeMarket();
+    await setup(store, market).refreshMarketData();
+    expect(market.asked[0].tickers).toEqual(["KO", "O", "PEP"]);
   });
 
   it("asks for about 400 days of dividends and yesterday's close, in Eastern time", async () => {
@@ -198,13 +236,21 @@ describe("getPortfolio", () => {
       readHoldings = true;
       return [];
     };
+    store.accounts = () => {
+      readHoldings = true;
+      return [];
+    };
     const p = setup(store, new FakeMarket()).getPortfolio(null);
     expect(readHoldings).toBe(false);
     expect(p.sample).toBe(true);
-    expect(p.rows.map((r) => r.ticker)).toEqual(["KO", "O"]);
-    expect(p.rows[1].payout).toBeCloseTo(2.745);
-    expect(p.payouts.map((x) => x.ticker)).toEqual(["O"]);
-    expect(p.totals.holdings).toBe(2);
+    expect(p.accounts.map((a) => [a.id, a.name])).toEqual([[1, "Sample one"], [2, "Sample two"]]);
+    const [first, second] = p.accounts;
+    expect(first.rows.map((r) => r.ticker)).toEqual(["KO", "O"]);
+    expect(first.rows[1].payout).toBeCloseTo(2.745);
+    expect(first.payouts.map((x) => x.ticker)).toEqual(["O"]);
+    expect(first.totals.holdings).toBe(2);
+    expect(second.rows.map((r) => r.ticker)).toEqual(["O"]);
+    expect(second.totals.nextPayouts).toBeCloseTo(1.098);
     expect(p.today).toBe("2026-12-21");
   });
 
@@ -212,9 +258,40 @@ describe("getPortfolio", () => {
     const store = storeWithData([{ ticker: "MSFT", shares: 2, avgCost: 300 }]);
     const p = setup(store, new FakeMarket()).getPortfolio("owner@example.com");
     expect(p.sample).toBe(false);
-    expect(p.rows.map((r) => r.ticker)).toEqual(["MSFT"]);
-    expect(p.rows[0].value).toBeCloseTo(904.3);
+    expect(p.accounts).toHaveLength(1);
+    expect(p.accounts[0].name).toBe("Individual Brokerage");
+    expect(p.accounts[0].rows.map((r) => r.ticker)).toEqual(["MSFT"]);
+    expect(p.accounts[0].rows[0].value).toBeCloseTo(904.3);
     expect(store.asked).toEqual([["MSFT"]]);
+  });
+
+  it("works out each account on its own, with the same ticker in two of them", () => {
+    const store = storeWithData([{ ticker: "KO", shares: 2, avgCost: 50 }]);
+    const roth = ROTH({ ticker: "KO", shares: 1, avgCost: 90 }, { ticker: "O", shares: 10, avgCost: 50 });
+    const accounts = new FakeStore(store.holdings(1), roth, { id: 3, name: "Empty", holdings: [] });
+    accounts.quotes = store.quotes;
+    accounts.divs = store.divs;
+    const p = setup(accounts, new FakeMarket()).getPortfolio("owner@example.com");
+    expect(p.accounts.map((a) => a.rows.map((r) => r.ticker))).toEqual([["KO"], ["KO", "O"], []]);
+    expect(p.accounts[0].totals.value).toBeCloseTo(186.76);
+    expect(p.accounts[1].totals.value).toBeCloseTo(674.78);
+    expect(p.accounts[1].rows[0].gain).toBeCloseTo(3.38);
+    expect(p.accounts.map((a) => a.payouts.length)).toEqual([0, 1, 0]);
+    expect(p.pricesAsOf).toBe("2026-12-18");
+    expect(accounts.asked).toEqual([["KO", "O"]]);
+  });
+
+  it("adds the accounts together once there are two", () => {
+    const store = storeWithData([{ ticker: "KO", shares: 2, avgCost: 50 }]);
+    const cases = setup(store, new FakeMarket());
+    expect(cases.getPortfolio("owner@example.com").combined).toBeNull();
+    cases.addAccount("owner@example.com", "Roth IRA");
+    const p = cases.saveHolding("owner@example.com", 2, { ticker: "KO", shares: 6, avgCost: 70 });
+    expect(p.combined?.rows).toMatchObject([{ ticker: "KO", shares: 8, avgCost: 65 }]);
+    expect(p.combined?.totals.value).toBeCloseTo(747.04);
+    const sample = cases.getPortfolio(null).combined;
+    expect(sample?.rows.map((r) => [r.ticker, r.shares])).toEqual([["KO", 10], ["O", 14]]);
+    expect(sample?.payouts).toHaveLength(1);
   });
 
   it("says when the prices are from (the newest close) and how the last run went", () => {
@@ -234,7 +311,7 @@ describe("getPortfolio", () => {
     const p = setup(new FakeStore(), new FakeMarket()).getPortfolio(null);
     expect(p.pricesAsOf).toBeNull();
     expect(p.lastRun).toBeNull();
-    expect(p.rows.every((r) => r.priceStatus === "pending")).toBe(true);
+    expect(p.accounts[0].rows.every((r) => r.priceStatus === "pending")).toBe(true);
   });
 });
 
@@ -243,33 +320,52 @@ describe("saveHolding", () => {
 
   it("adds a holding and answers with your portfolio, including it", () => {
     const store = new FakeStore([{ ticker: "VZ", shares: 10, avgCost: 40 }]);
-    const p = setup(store, new FakeMarket()).saveHolding(OWNER, { ticker: " ko ", shares: 5, avgCost: 60 });
-    expect(store.holdings()).toContainEqual({ ticker: "KO", shares: 5, avgCost: 60 });
+    const p = setup(store, new FakeMarket()).saveHolding(OWNER, 1, { ticker: " ko ", shares: 5, avgCost: 60 });
+    expect(store.holdings(1)).toContainEqual({ ticker: "KO", shares: 5, avgCost: 60 });
     expect(p.sample).toBe(false);
-    expect(p.rows.map((r) => r.ticker).sort()).toEqual(["KO", "VZ"]);
+    expect(p.accounts[0].rows.map((r) => r.ticker).sort()).toEqual(["KO", "VZ"]);
   });
 
   it("updates an existing ticker instead of adding a second one", () => {
     const store = new FakeStore([{ ticker: "KO", shares: 10, avgCost: 40 }]);
-    setup(store, new FakeMarket()).saveHolding(OWNER, { ticker: "KO", shares: 12.5, avgCost: 42 });
-    expect(store.holdings()).toEqual([{ ticker: "KO", shares: 12.5, avgCost: 42 }]);
+    setup(store, new FakeMarket()).saveHolding(OWNER, 1, { ticker: "KO", shares: 12.5, avgCost: 42 });
+    expect(store.holdings(1)).toEqual([{ ticker: "KO", shares: 12.5, avgCost: 42 }]);
   });
 
   it("refuses a new ticker past the limit, but still updates one already there", () => {
     const full = Array.from({ length: MAX_HOLDINGS }, (_, i) => ({ ticker: `T${i}`, shares: 1, avgCost: 1 }));
     const store = new FakeStore(full);
     const cases = setup(store, new FakeMarket());
-    expect(() => cases.saveHolding(OWNER, { ticker: "NEW", shares: 1, avgCost: 1 })).toThrow(InvalidInputError);
-    expect(store.holdings()).toHaveLength(MAX_HOLDINGS);
-    cases.saveHolding(OWNER, { ticker: "T3", shares: 9, avgCost: 1 });
-    expect(store.holdings().find((h) => h.ticker === "T3")?.shares).toBe(9);
+    expect(() => cases.saveHolding(OWNER, 1, { ticker: "NEW", shares: 1, avgCost: 1 })).toThrow(InvalidInputError);
+    expect(store.holdings(1)).toHaveLength(MAX_HOLDINGS);
+    cases.saveHolding(OWNER, 1, { ticker: "T3", shares: 9, avgCost: 1 });
+    expect(store.holdings(1).find((h) => h.ticker === "T3")?.shares).toBe(9);
+  });
+
+  it("keeps the limit per account, not in total", () => {
+    const full = Array.from({ length: MAX_HOLDINGS }, (_, i) => ({ ticker: `T${i}`, shares: 1, avgCost: 1 }));
+    const store = new FakeStore(full, ROTH());
+    setup(store, new FakeMarket()).saveHolding(OWNER, 2, { ticker: "NEW", shares: 1, avgCost: 1 });
+    expect(store.holdings(2).map((h) => h.ticker)).toEqual(["NEW"]);
+  });
+
+  it("changes only the account it's given", () => {
+    const store = new FakeStore([{ ticker: "KO", shares: 10, avgCost: 40 }], ROTH({ ticker: "KO", shares: 3, avgCost: 60 }));
+    setup(store, new FakeMarket()).saveHolding(OWNER, 2, { ticker: "KO", shares: 5, avgCost: 61 });
+    expect(store.holdings(1)).toEqual([{ ticker: "KO", shares: 10, avgCost: 40 }]);
+    expect(store.holdings(2)).toEqual([{ ticker: "KO", shares: 5, avgCost: 61 }]);
+  });
+
+  it("refuses an account that's gone", () => {
+    const cases = setup(new FakeStore(), new FakeMarket());
+    expect(() => cases.saveHolding(OWNER, 9, { ticker: "KO", shares: 1, avgCost: 1 })).toThrow(/no longer exists/);
   });
 
   it("fetches a newly added ticker on the next refresh", async () => {
     const store = new FakeStore();
     const market = new FakeMarket();
     const cases = setup(store, market);
-    cases.saveHolding(OWNER, { ticker: "PEP", shares: 3, avgCost: 150 });
+    cases.saveHolding(OWNER, 1, { ticker: "PEP", shares: 3, avgCost: 150 });
     await cases.refreshMarketData();
     expect(market.asked[0].tickers).toContain("PEP");
   });
@@ -283,14 +379,69 @@ describe("removeHolding", () => {
       { ticker: "KO", shares: 10, avgCost: 40 },
       { ticker: "VZ", shares: 10, avgCost: 40 },
     ]);
-    const p = setup(store, new FakeMarket()).removeHolding(OWNER, "ko");
-    expect(store.holdings().map((h) => h.ticker)).toEqual(["VZ"]);
-    expect(p.rows.map((r) => r.ticker)).toEqual(["VZ"]);
+    const p = setup(store, new FakeMarket()).removeHolding(OWNER, 1, "ko");
+    expect(store.holdings(1).map((h) => h.ticker)).toEqual(["VZ"]);
+    expect(p.accounts[0].rows.map((r) => r.ticker)).toEqual(["VZ"]);
   });
 
   it("does nothing for a ticker you don't hold", () => {
     const store = new FakeStore([{ ticker: "KO", shares: 10, avgCost: 40 }]);
-    setup(store, new FakeMarket()).removeHolding(OWNER, "ZZZZ");
-    expect(store.holdings()).toEqual([{ ticker: "KO", shares: 10, avgCost: 40 }]);
+    setup(store, new FakeMarket()).removeHolding(OWNER, 1, "ZZZZ");
+    expect(store.holdings(1)).toEqual([{ ticker: "KO", shares: 10, avgCost: 40 }]);
+  });
+});
+
+describe("accounts", () => {
+  const OWNER = "owner@example.com";
+  const KO = { ticker: "KO", shares: 1, avgCost: 1 };
+
+  it("adds an empty account, last, with its name tidied", () => {
+    const store = new FakeStore([KO]);
+    const p = setup(store, new FakeMarket()).addAccount(OWNER, "  Roth   IRA ");
+    expect(p.sample).toBe(false);
+    expect(p.accounts.map((a) => [a.id, a.name, a.rows.length])).toEqual([[1, "Individual Brokerage", 1], [2, "Roth IRA", 0]]);
+  });
+
+  it("refuses one past the limit", () => {
+    const store = new FakeStore();
+    const cases = setup(store, new FakeMarket());
+    for (let i = 2; i <= MAX_ACCOUNTS; i++) cases.addAccount(OWNER, `Account ${i}`);
+    expect(() => cases.addAccount(OWNER, "One more")).toThrow(InvalidInputError);
+    expect(() => cases.addAccount(OWNER, "One more")).toThrow(/up to 5 accounts/);
+    expect(store.accounts()).toHaveLength(MAX_ACCOUNTS);
+  });
+
+  it("refuses a name another account has, whatever its case, when adding or renaming", () => {
+    const store = new FakeStore([], ROTH());
+    const cases = setup(store, new FakeMarket());
+    expect(() => cases.addAccount(OWNER, "roth ira")).toThrow("You already have an account named Roth IRA.");
+    expect(() => cases.renameAccount(OWNER, 1, " ROTH  IRA")).toThrow("You already have an account named Roth IRA.");
+    expect(store.accounts().map((a) => a.name)).toEqual(["Individual Brokerage", "Roth IRA"]);
+  });
+
+  it("renames an account, and lets it change only its case", () => {
+    const store = new FakeStore([KO], ROTH());
+    const cases = setup(store, new FakeMarket());
+    expect(cases.renameAccount(OWNER, 2, "Roth ira").accounts[1].name).toBe("Roth ira");
+    expect(cases.renameAccount(OWNER, 1, "Joint").accounts[0]).toMatchObject({ id: 1, name: "Joint", rows: [{ ticker: "KO" }] });
+  });
+
+  it("removes an account and its holdings, leaving the others", () => {
+    const store = new FakeStore([KO], ROTH(KO));
+    const p = setup(store, new FakeMarket()).removeAccount(OWNER, 1);
+    expect(p.accounts.map((a) => [a.name, a.rows.length])).toEqual([["Roth IRA", 1]]);
+  });
+
+  it("keeps at least one account", () => {
+    const store = new FakeStore([KO]);
+    expect(() => setup(store, new FakeMarket()).removeAccount(OWNER, 1)).toThrow(/at least one account/);
+    expect(store.holdings(1)).toEqual([KO]);
+  });
+
+  it("refuses to change an account that's gone", () => {
+    const cases = setup(new FakeStore([KO], ROTH()), new FakeMarket());
+    expect(() => cases.renameAccount(OWNER, 9, "Joint")).toThrow(/no longer exists/);
+    expect(() => cases.removeAccount(OWNER, 9)).toThrow(/no longer exists/);
+    expect(() => cases.removeHolding(OWNER, 9, "KO")).toThrow(/no longer exists/);
   });
 });

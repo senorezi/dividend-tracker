@@ -1,7 +1,7 @@
 "use client";
 
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
-import { MAX_HOLDINGS, type Portfolio, type PortfolioRow, type PortfolioTotals } from "@/core/domain/dividends";
+import { type Account, MAX_HOLDINGS, type Portfolio, type PortfolioRow, type PortfolioTotals } from "@/core/domain/dividends";
 import { nextPayoutCell, priceCell } from "@/lib/dividendText";
 import { checkHolding } from "@/lib/holdingInput";
 import { formatMoney, formatShares, formatSignedMoney, formatSignedPercent } from "@/lib/format";
@@ -46,8 +46,10 @@ type Props = {
   rows: PortfolioRow[];
   totals: PortfolioTotals;
   today: string;
-  /** Signed in: the Add form above the table, Edit and Remove on each row. */
-  editable?: boolean;
+  /** The account to change, when signed in: the Add form above the table, Edit and Remove on each row. */
+  account?: Account;
+  /** Every account added together: nothing to edit here. */
+  combined?: boolean;
   /** The portfolio the API answered with after a change. */
   onChange?: (portfolio: Portfolio) => void;
 };
@@ -59,7 +61,8 @@ type Editing = { ticker: string; shares: string; avgCost: string; errors: { shar
 type FocusTarget = { button: "edit" | "keep"; ticker: string } | "add" | null;
 
 /** One row per holding, sortable, with a totals row: the chart's accessible equal. */
-export default function HoldingsTable({ rows, totals, today, editable = false, onChange }: Props) {
+export default function HoldingsTable({ rows, totals, today, account, combined = false, onChange }: Props) {
+  const editable = account !== undefined;
   const [sort, setSort] = useState<{ key: HoldingSortKey; direction: SortDirection }>({
     key: "nextPayout",
     direction: "ascending",
@@ -112,7 +115,7 @@ export default function HoldingsTable({ rows, totals, today, editable = false, o
   }
 
   async function saveEdit() {
-    if (!editing || busy) return;
+    if (!account || !editing || busy) return;
     const check = checkHolding({ ticker: editing.ticker, shares: editing.shares, avgCost: editing.avgCost });
     if (!check.ok) {
       setEditing({ ...editing, errors: { shares: check.errors.shares, avgCost: check.errors.avgCost } });
@@ -122,7 +125,7 @@ export default function HoldingsTable({ rows, totals, today, editable = false, o
     setBusy(true);
     setRowFailure(null);
     try {
-      changed(await putHolding(check.holding), `Saved ${editing.ticker}.`);
+      changed(await putHolding(account.id, check.holding), `Saved ${editing.ticker}.`);
       setFocusTarget({ button: "edit", ticker: editing.ticker });
       setEditing(null);
     } catch (err) {
@@ -146,11 +149,11 @@ export default function HoldingsTable({ rows, totals, today, editable = false, o
   }
 
   async function remove(ticker: string) {
-    if (busy) return;
+    if (!account || busy) return;
     setBusy(true);
     setRowFailure(null);
     try {
-      changed(await deleteHolding(ticker), `Removed ${ticker}.`);
+      changed(await deleteHolding(account.id, ticker), `Removed ${ticker}.`);
       setConfirming(null);
       setFocusTarget("add");
     } catch (err) {
@@ -187,19 +190,21 @@ export default function HoldingsTable({ rows, totals, today, editable = false, o
       <p className={styles.cardNote}>
         Total and gain/loss use the latest close. Payout is the next dividend times your shares. Click a column to sort
         by it.
+        {combined && " Accounts are added together here, with avg cost weighted by shares."}
+        {combined && onChange && " To change a holding, open its account."}
       </p>
       {/* Saved, Added, Removed: for screen readers; the table itself shows the change. */}
       <p className={styles.srOnly} aria-live="polite">
         {announcement}
       </p>
 
-      {editable &&
+      {account &&
         (rows.length >= MAX_HOLDINGS ? (
           <p className={styles.addFull}>
-            You have {MAX_HOLDINGS} holdings, the most the page keeps. Remove one to add another.
+            This account has {MAX_HOLDINGS} holdings, the most it can keep. Remove one to add another.
           </p>
         ) : (
-          <HoldingForm existing={rows.map((r) => r.ticker)} onSaved={changed} tickerRef={addTicker} />
+          <HoldingForm account={account} existing={rows.map((r) => r.ticker)} onSaved={changed} tickerRef={addTicker} />
         ))}
 
       {rows.length === 0 ? (
