@@ -4,9 +4,9 @@ Status (2026-12-28):
 
 | Phase | Status |
 |---|---|
-| 1 (accounts in the database and the API) | **Built 2026-12-28,** not deployed. See [Results](#results). |
-| 2 (the tabs: add, rename and remove an account) | **Built 2026-12-28,** not deployed. Not yet looked at in a browser. |
-| 3 (an "All accounts" tab) | **Built 2026-12-28,** not deployed. Not yet looked at in a browser. |
+| 1 (accounts in the database and the API) | **Deployed 2026-12-28** (commit b9e2372). See [Results](#results). |
+| 2 (the tabs: add, rename and remove an account) | **Deployed 2026-12-28** (commit b9e2372). Not yet looked at in a browser. |
+| 3 (an "All accounts" tab) | **Deployed 2026-12-28** (commit b9e2372). Not yet looked at in a browser. |
 
 All three phases are deployed together. Parts touched: this repository's website and its database. No change to the server's setup, the daily fetch's schedule, sign-in or the other three sites.
 
@@ -163,6 +163,8 @@ Built on 2026-12-28, all three phases.
 - With two or more accounts, **All accounts** is the first tab, so it's what opens by default, for visitors too. It shows the same six tickers as before, with the second account's shares added.
 - Naming and removing happen on a line under the tabs, not in the row itself, so the tabs don't move.
 - The combined average cost isn't rounded, so the combined totals match the accounts' totals.
+
+**Deployed on 2026-12-28,** about 3:25 PM Eastern, after a backup by hand. The upgraded database passed its integrity check, its holdings are identical to the backup's, and prices, dividends and past fetches have the same counts. From outside: `/`, `/?account=2` and `/sign-in` answer 200, the sample has both accounts and the combined view, responses are `private, no-store`, adding an account without signing in is a 401, and the refresh endpoint is still a 404.
 
 **Not done:** looking at the page in a browser, at desktop and phone widths, in light and dark. Impeccable's `harden`, `audit` and `polish` were a read through the code, without screenshots or a scored report, because they need the running site.
 
