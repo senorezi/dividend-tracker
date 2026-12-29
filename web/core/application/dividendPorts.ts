@@ -1,6 +1,6 @@
 // What the use cases need from the outside world.
-// infrastructure/ implements these: SqliteDividendStore (dividends.db) and
-// MassiveMarketData (the market-data API).
+// infrastructure/ implements these: PgDividendStore and SqliteDividendStore (the database),
+// and MassiveMarketData (the market-data API).
 
 import type { AccountHoldings, DividendRecord, Holding } from "../domain/dividends";
 

@@ -32,7 +32,7 @@ The reasoning behind each choice is in [the decision records](docs/adr/README.md
 | Folder | What |
 |---|---|
 | `web/core/` | The rules (next payouts, the page's math) and the use cases, with the ports they need |
-| `web/infrastructure/` | SQLite, the Massive client, Google sign-in, cookie signing, settings |
+| `web/infrastructure/` | Postgres and SQLite, the Massive client, Google sign-in, cookie signing, settings |
 | `web/app/` | The page, the sign-in page and the API routes |
 | `web/composition.ts` | The one place that wires adapters to ports |
 | `deploy/`, `scripts/` | The server: systemd units, the Caddy site file, and the setup, deploy and backup scripts |
@@ -40,7 +40,7 @@ The reasoning behind each choice is in [the decision records](docs/adr/README.md
 
 ## Run the tests
 
-Needs Node 22 or later. From `web/`:
+Needs Node 22 or later, and Postgres 18 with `DIVIDENDS_TEST_DATABASE_URL` set (see [the manual](docs/dividend-tracker.md#setting-up-postgres-on-the-pc)). From `web/`:
 
 ```powershell
 npm ci

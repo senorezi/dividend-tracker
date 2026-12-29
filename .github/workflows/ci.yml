@@ -7,6 +7,22 @@ on:
 jobs:
   web:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: dividends
+          POSTGRES_PASSWORD: dividends
+          POSTGRES_DB: dividends
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U dividends"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DIVIDENDS_TEST_DATABASE_URL: postgresql://dividends:dividends@localhost:5432/dividends
     defaults:
       run:
         working-directory: web

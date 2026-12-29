@@ -1,7 +1,9 @@
 import path from "node:path";
 
 export type Config = {
-  /** The site's own database, written by the website. */
+  /** The site's Postgres database. Empty: the SQLite file below. It can hold a password. */
+  databaseUrl: string;
+  /** The SQLite file, used while databaseUrl is empty. */
   dividendsDb: string;
   /** Massive's API key, for the daily fetch. Empty: the fetch fails, the rest of the site works. */
   massiveApiKey: string;
@@ -20,6 +22,7 @@ export type Config = {
 
 export function loadConfig(env: Record<string, string | undefined> = process.env): Config {
   return {
+    databaseUrl: env.DIVIDENDS_DATABASE_URL ?? "",
     // On the PC it's in the project folder, one up from web/.
     dividendsDb: env.DIVIDENDS_DB || path.join(process.cwd(), "..", "dividends.db"),
     massiveApiKey: env.MASSIVE_API_KEY ?? "",

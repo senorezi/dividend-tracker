@@ -6,13 +6,14 @@ One of four projects in Carl Castillo's portfolio, each in its own repository. H
 
 ## Layout
 
-`web/` is the whole application: Next.js 16, React 19, Recharts, and Node's built-in SQLite. It follows clean architecture, and `web/tests/architecture.test.ts` enforces the direction of imports:
+`web/` is the whole application: Next.js 16, React 19 and Recharts, with its data in SQLite. It's moving to PostgreSQL ([plan](updates/2026-12-28-postgres-plan.md)): the code can use either, and the server still uses SQLite. It follows clean architecture, and `web/tests/architecture.test.ts` enforces the direction of imports:
 
 | Folder | Holds | May import |
 |---|---|---|
 | `core/domain/` | The rules: holdings, next payouts, the page's math | Only itself |
 | `core/application/` | Use cases and the ports they need | The domain and itself |
-| `infrastructure/` | Adapters: SQLite, Massive, Google, cookie signing, settings | `core/`, never `app/` or `composition.ts` |
+| `infrastructure/` | Adapters: Postgres, SQLite, Massive, Google, cookie signing, settings | `core/`, never `app/` or `composition.ts` |
+| `database/` | The Postgres tables (`migrations/`), and the scripts that make them and copy `dividends.db` into them | Only itself |
 | `composition.ts` | The one place that picks which adapter fills which port | Everything |
 | `app/` | Pages, client components and API routes; only API routes use `composition.ts` | `core/`, `lib/`; never `infrastructure/` outside `app/api/` |
 | `lib/` | Words, formats, routes and input rules shared by pages and routes | `core/` |
@@ -29,7 +30,9 @@ Then open http://localhost:3000. Settings go in `web/.env.local` (gitignored; Ne
 
 | Variable | Default | What it's for |
 |---|---|---|
-| `DIVIDENDS_DB` | `dividends.db` in the project folder (one up from `web/`) | The database, created on first use |
+| `DIVIDENDS_DATABASE_URL` | none | The Postgres database, such as `postgresql://dividends:<password>@localhost:5432/dividends`. Make its tables first (see [Setting up Postgres on the PC](#setting-up-postgres-on-the-pc)). Empty: the SQLite file below |
+| `DIVIDENDS_DB` | `dividends.db` in the project folder (one up from `web/`) | The SQLite file, created on first use |
+| `DIVIDENDS_TEST_DATABASE_URL` | none | For the tests only: any Postgres database whose role may create others |
 | `MASSIVE_API_KEY` | none | The daily fetch's key; without it the fetch fails and the rest of the site works |
 | `DIVIDENDS_REFRESH_SECRET` | none | What the refresh request must send; without it the refresh endpoint answers 503 |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | none | The Google Cloud **web** client for sign-in |
@@ -39,19 +42,39 @@ Then open http://localhost:3000. Settings go in `web/.env.local` (gitignored; Ne
 
 Sign-in stays off (the sign-in page says "Sign-in isn't set up on this server yet", and everyone sees the sample) until all four of `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `AUTH_ALLOWED_EMAIL` and `SESSION_SECRET` are set.
 
+### Setting up Postgres on the PC
+
+Once. It asks for the `postgres` password, then for a new one for `dividends`, and shows neither:
+
+```powershell
+& "C:\Program Files\PostgreSQL\18\bin\psql.exe" -U postgres -c "CREATE ROLE dividends LOGIN CREATEDB;" -c "CREATE DATABASE dividends OWNER dividends;" -c "\password dividends"
+```
+
+Then add `DIVIDENDS_TEST_DATABASE_URL=postgresql://dividends:<password>@localhost:5432/dividends` to `web/.env.local`. In a password, write `/` as `%2F`, `#` as `%23` and `%` as `%25`.
+
+To run the site on it, make the tables, copy what's in `dividends.db` if you like, then put the address in `web/.env.local` as `DIVIDENDS_DATABASE_URL` too. From `web/`:
+
+```powershell
+$env:DIVIDENDS_DATABASE_URL = "postgresql://dividends:<password>@localhost:5432/dividends"
+node database/migrate.mjs
+node database/copy-from-sqlite.mjs ..\dividends.db   # into empty tables only; compares every row
+```
+
 ## Tests
 
 From `web/`:
 
 ```powershell
-npm test               # unit, route and architecture tests (vitest)
+npm test               # unit, route, database and architecture tests (vitest); needs Postgres, see above
 npx next typegen       # once, and after adding a page: the route types tsc needs
 npx tsc --noEmit       # type check
 npm run lint
 npm run build          # production build
 ```
 
-CI (`.github/workflows/ci.yml`) runs all of them on every push, and ShellCheck on `scripts/`. On Windows, run `npm test` from a terminal whose path starts with a capital `C:`; from `c:\...` (VS Code sometimes opens folders that way) vitest loads itself twice and every suite fails with "Cannot read properties of undefined (reading 'config')".
+The database tests make their own databases, named `dividends_test_…`, and drop them at the end. Without `DIVIDENDS_TEST_DATABASE_URL` they fail instead of being skipped.
+
+CI (`.github/workflows/ci.yml`) runs all of them on every push, with a Postgres 18 beside them, and ShellCheck on `scripts/`. On Windows, run `npm test` from a terminal whose path starts with a capital `C:`; from `c:\...` (VS Code sometimes opens folders that way) vitest loads itself twice and every suite fails with "Cannot read properties of undefined (reading 'config')".
 
 ## What it shows
 
@@ -105,7 +128,16 @@ The fetch runs inside the website: `POST /api/refresh` with `Authorization: Bear
 
 Companies announce a dividend 2–6 weeks before paying it, so many holdings show an estimate. On 2026-12-21, the sample's O, VZ and MSFT were announced, KO and JNJ estimated, and BRK.B pays none.
 
-## dividends.db
+## Database
+
+Everything goes through one port, `DividendStore`, with two ways in. `reading` answers all its questions from one moment. `changing` lets in one change at a time and keeps all of it or none, so a rule such as "at most 5 accounts" can look and then write without another request getting in between. The daily fetch doesn't hold it while waiting for Massive.
+
+There are two stores behind the port, and `web/tests/infrastructure/dividendStore.test.ts` asks the same of both:
+
+- **SQLite**, `dividends.db`, described below: what the server uses now.
+- **Postgres**, used when `DIVIDENDS_DATABASE_URL` is set. The tables are in `web/database/migrations/`, one numbered file per change; `node database/migrate.mjs` applies each once. To change a table, add a file, never edit one that has run. Shares, costs and amounts are exact decimals (`numeric`), dates are `date`. A change locks the `accounts` table; reading never waits.
+
+### dividends.db
 
 The website owns this database and brings it up to date when it opens it: the schema is a list of steps (`SCHEMA_STEPS` in `web/infrastructure/sqlite/dividendSchema.ts`), and the file's `PRAGMA user_version` counts the ones it has had. The missing ones run together in one transaction, so a failed upgrade leaves the file as it was. To change the schema, add a step at the end; never edit one that has run on the server. It's the site's only data, and the website has write access to nothing else. (Inside Past Discounts' website it was kept apart from that site's databases on purpose, so holdings could never reach Past Discounts' public data.) On the server it's `/var/lib/dividend-tracker/data/dividends.db`.
 
@@ -123,7 +155,7 @@ The website owns this database and brings it up to date when it opens it: the sc
 |---|---|
 | `web/core/domain/dividends.ts`, `dates.ts` | Accounts, holdings, dividend records, `nextPayout`, `marketDate`, `normalizeTicker`; the page's math: `portfolioRows` (value, cost, gain/loss, payout), `portfolioTotals`, `payoutPoints`, and `combinedHoldings` (the accounts added together) |
 | `web/core/domain/demoPortfolio.ts` | The sample portfolio's two accounts: KO, JNJ, O (monthly), VZ, MSFT, BRK.B (no dividend) in the first, and KO, O and VZ in the second, with made-up shares and costs |
-| `web/core/application/dividendPorts.ts` | `HoldingsStore`, `MarketDataStore`, `MarketData` |
+| `web/core/application/dividendPorts.ts` | `DividendStore` (`reading` and `changing`), `StoreReader`, `StoreWriter`, `MarketData` |
 | `web/core/application/dividendUseCases.ts` | `getPortfolio` (the sample for a visitor, the owner's accounts when signed in), `addAccount`, `renameAccount` and `removeAccount` (at most `MAX_ACCOUNTS`, 5), `saveHolding` and `removeHolding` (at most `MAX_HOLDINGS`, 50, in an account), and `refreshMarketData`, built by `makeDividendUseCases` |
 | `web/core/application/auth.ts`, `authPorts.ts` | Sign-in: `startSignIn`, `finishSignIn` (state, code exchange, the owner's email), `owner` (who a session cookie belongs to); the `IdentityProvider` and `Signer` ports |
 | `web/infrastructure/auth/GoogleIdentity.ts` | Google's sign-in address (PKCE, nonce) and the code exchange with the ID token's checks |
@@ -140,6 +172,10 @@ The website owns this database and brings it up to date when it opens it: the sc
 | `web/app/_components/AccountTabs.tsx`, `accountsApi.ts` | The tabs, adding, renaming and removing an account, and the browser's calls for them |
 | `web/app/_components/HoldingForm.tsx`, `holdingsApi.ts` | The Add form, and the browser's `PUT` and `DELETE` calls |
 | `web/app/_components/ownerApi.ts` | `send`: any change, answered with the whole portfolio, and its error messages |
+| `web/infrastructure/postgres/PgDividendStore.ts`, `pool.ts` | The Postgres store; its connections (at most 5, 5 seconds per query, read-only outside a change) and how values are read |
+| `web/database/migrate.mjs`, `migrations/` | The Postgres tables, and what applies them |
+| `web/database/address.mjs` | Checks a database address without ever repeating it: it can hold a password |
+| `web/database/copy-from-sqlite.mjs` | The one-time move: copies `dividends.db` into empty tables and compares every row |
 | `web/infrastructure/sqlite/SqliteDividendStore.ts`, `dividendSchema.ts` | `dividends.db`, read-write (WAL) |
 | `web/infrastructure/market/MassiveMarketData.ts` | The Massive client: the two calls, stepping back over holidays, retrying on a 429; the key goes in a header, never in a URL or an error message |
 | `web/app/api/refresh/route.ts`, `web/app/api/_lib/refresh.ts` | The refresh endpoint and its secret check (constant-time) |
@@ -149,10 +185,10 @@ The website owns this database and brings it up to date when it opens it: the sc
 | `web/lib/dividendText.ts` | The page's words: the status line, the next payout and price cells, the tooltip math, the chart's screen-reader summary, the sign-in page's error messages |
 | `web/lib/holdingsTable.ts` | Sorting the holdings table |
 | `web/lib/routes.ts` | Every page and API path, and the portfolio's address; nothing else writes a path by hand |
-| `web/app/api/_lib/respond.ts` | `respondPrivate`: JSON, `private, no-store`, 400 for bad input, a generic 500 |
+| `web/app/api/_lib/respond.ts` | `respondPrivate`: waits for the work, then JSON, `private, no-store`, 400 for bad input, a generic 500 |
 | `web/lib/format.ts` | `formatMoney`, `formatSignedMoney`, `formatSignedPercent`, `formatPerShare`, `formatShares`, `formatDayIn` |
 
-Tests: `web/tests/domain/dividends.test.ts`, `demoPortfolio.test.ts`, `web/tests/application/dividendUseCases.test.ts`, `web/tests/infrastructure/SqliteDividendStore.test.ts`, `MassiveMarketData.test.ts`, `web/tests/application/auth.test.ts`, `web/tests/infrastructure/GoogleIdentity.test.ts`, `HmacSigner.test.ts`, `config.test.ts`, `web/tests/api/refresh.test.ts`, `privateRoutes.test.ts`, `respond.test.ts`, `params.test.ts`, `web/tests/domain/dates.test.ts`, `portfolio.test.ts`, `authRoutes.test.ts`, `cookies.test.ts`, `holdings.test.ts`, `accounts.test.ts`, `web/tests/lib/holdingInput.test.ts`, `accountInput.test.ts`, `accountTabs.test.ts`, `web/tests/lib/dividendText.test.ts`, `holdingsTable.test.ts`, `format.test.ts`, `routes.test.ts`, `profile.test.ts`, `links.test.ts` (a path written by hand outside `lib/routes.ts` fails it), and `web/tests/architecture.test.ts`.
+Tests: `web/tests/domain/dividends.test.ts`, `demoPortfolio.test.ts`, `web/tests/application/dividendUseCases.test.ts`, `web/tests/infrastructure/dividendStore.test.ts` (both databases), `SqliteDividendStore.test.ts`, `PgDividendStore.test.ts`, `migrate.test.ts`, `copyFromSqlite.test.ts`, `MassiveMarketData.test.ts`, `web/tests/application/auth.test.ts`, `web/tests/infrastructure/GoogleIdentity.test.ts`, `HmacSigner.test.ts`, `config.test.ts`, `web/tests/api/refresh.test.ts`, `privateRoutes.test.ts`, `respond.test.ts`, `params.test.ts`, `web/tests/domain/dates.test.ts`, `portfolio.test.ts`, `authRoutes.test.ts`, `cookies.test.ts`, `holdings.test.ts`, `accounts.test.ts`, `web/tests/lib/holdingInput.test.ts`, `accountInput.test.ts`, `accountTabs.test.ts`, `web/tests/lib/dividendText.test.ts`, `holdingsTable.test.ts`, `format.test.ts`, `routes.test.ts`, `profile.test.ts`, `links.test.ts` (a path written by hand outside `lib/routes.ts` fails it), and `web/tests/architecture.test.ts`.
 
 **To see it on the PC:** the page reads `dividends.db` in the project folder (see [Run it](#run-it)). Until a refresh has run there, it says "Prices aren't in yet". (On 2026-12-21 a one-off refresh filled the PC's copy with that day's sample data.) To sign in on the PC, put the five sign-in settings in `web/.env.local` with `SITE_URL=http://localhost:3000`, and list `http://localhost:3000/api/auth/google/callback` on the Google client; restart the dev server after changing the file.
 

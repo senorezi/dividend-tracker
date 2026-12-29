@@ -1,11 +1,11 @@
 # Plan: move the Dividend Tracker from SQLite to PostgreSQL
 
-Status (2026-12-28):
+Status (2026-12-28, phases 1 and 2 approved the same day, with a separate owner account):
 
 | Phase | Status |
 |---|---|
-| 1 (the site waits for its database, and changes happen one at a time; still SQLite) | **Not started.** Waiting for approval. |
-| 2 (Postgres: tables, adapter, tests, the copy) | **Not started.** |
+| 1 (the site waits for its database, and changes happen one at a time; still SQLite) | **Built and tested 2026-12-28.** On the local branch `postgres`. |
+| 2 (Postgres: tables, adapter, tests, the copy) | **Built and tested 2026-12-28.** On the local branch `postgres`. |
 | 3 (the server: setup, backup, switching over) | **Not started.** |
 | 4 (remove SQLite, a week after the switch) | **Not started.** |
 
@@ -76,6 +76,14 @@ Still on SQLite. Nothing a visitor or the owner sees changes.
 
 **Tests:** `respond.test.ts` (a rejected promise becomes a 400 or a 500, still `private, no-store`); `dividendUseCases.test.ts` (async fakes; a 6th account, a 51st holding, removing the last account and a second fetch, each with the first request held open); `SqliteDividendStore.test.ts` (a failed change leaves nothing behind; a second change waits).
 
+### Phase 1 results
+
+Built 2026-12-28 as planned.
+
+- **Tests:** 234 in 30 files pass (220 before). `dividendStore.test.ts` is new: what any store must do. The type check and lint are clean.
+- **Same answers:** the old and new code, on two copies of the PC's `dividends.db`, gave the same answer to all 44 requests: reading, adding, renaming, removing, and refused ones.
+- **The overlap tests catch the problem:** with waiting in line taken out, 6 use case tests and 2 store tests fail.
+
 ### Phase 2: Postgres
 
 1. **`web/database/migrations/0001_tables.sql` (new):** the same five tables:
@@ -90,6 +98,23 @@ Still on SQLite. Nothing a visitor or the owner sees changes.
 5. **`web/database/copy-from-sqlite.mjs` (new, removed in phase 4):** opens the file read-only, fills empty tables in one transaction, carries over the account counter, and compares every row. It prints counts, never holdings.
 
 **Tests:** the store's tests run on both databases, so both must give the same answers. New: numbers, dates and times come back unchanged; the overlaps from phase 1 on real Postgres; a snapshot while a fetch is saved; Postgres restarting; migrations (once each, a failing one leaves nothing); the copy (a changed row is caught, a non-empty database is refused, the counter carries over). They need `DIVIDENDS_TEST_DATABASE_URL` and fail with instructions without it, rather than being skipped. CI gets a Postgres 18 service, as in Job Tracker.
+
+### Phase 2 results
+
+Built 2026-12-28.
+
+- **Tests:** 270 in 33 files pass, in 11 seconds; the database tests ran five times in a row without a failure. The type check, lint and build are clean.
+- **The scripts, run for real** on a throwaway database with a copy of the PC's file: migrate twice, copy (49 rows, all equal), and refusals for a database without tables, one with data, a wrong password and a bad address. No message repeats a password.
+- **The lock matters:** without it, the tests that hold a change open fail.
+
+**Different from the plan:**
+
+- `web/database/address.mjs` is new: the site, the scripts and the tests check an address the same way.
+- Tickers sort byte by byte (`COLLATE "C"`), so the PC and the server list them in the same order.
+- The first version of the shared overlap test passed on Postgres even without the lock. It waited 50 ms, and opening a second connection takes 55. It now waits until the second change finishes or is clearly held back.
+- The tests ran with the PC's `tracker` role, because the `dividends` role doesn't exist yet. They only made and dropped their own databases.
+
+**Not checked yet:** the built site answering from Postgres. That's the rehearsal in phase 3.
 
 ### Phase 3: the server
 

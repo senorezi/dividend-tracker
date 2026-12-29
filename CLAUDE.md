@@ -14,10 +14,12 @@ Your stock holdings in up to 5 accounts, their value and each one's next dividen
 
 Clean architecture: imports point inward, use cases receive their adapters, tests use fakes instead of Massive, Google or files where they can. `web/tests/architecture.test.ts` enforces this.
 
+The data is moving from SQLite to Postgres ([plan](docs/updates/2026-12-28-postgres-plan.md)). Until SQLite is gone, a schema change goes in both `web/infrastructure/sqlite/dividendSchema.ts` and a new file in `web/database/migrations/`. A rule and its write go in one `changing` (`dividendPorts.ts`).
+
 ## Tests
 
 ```powershell
-cd web; npm test; npx tsc --noEmit; npm run lint   # from a path starting with capital C:
+cd web; npm test; npx tsc --noEmit; npm run lint   # needs Postgres (see the manual); from a path starting with capital C:
 ```
 
 ## Rules

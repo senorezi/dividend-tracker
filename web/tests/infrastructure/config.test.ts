@@ -13,9 +13,14 @@ describe("loadConfig", () => {
   it("defaults to the PC's files and http://localhost:3000", () => {
     const c = loadConfig({});
     expect(c.dividendsDb).toBe(path.join(process.cwd(), "..", "dividends.db"));
+    expect(c.databaseUrl).toBe("");
     expect(c.siteUrl).toBe("http://localhost:3000");
     expect(c.googleClientId).toBe("");
     expect(c.sessionSecret).toBe("");
+  });
+
+  it("reads the Postgres address", () => {
+    expect(loadConfig({ DIVIDENDS_DATABASE_URL: "postgresql:///dividends" }).databaseUrl).toBe("postgresql:///dividends");
   });
 
   it("reads the sign-in settings, and drops a trailing slash from SITE_URL", () => {

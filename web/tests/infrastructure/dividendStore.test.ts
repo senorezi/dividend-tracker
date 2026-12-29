@@ -2,13 +2,19 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { DividendStore, MarketDataUpdate } from "@/core/application/dividendPorts";
 import type { Holding } from "@/core/domain/dividends";
+import { PgDividendStore } from "@/infrastructure/postgres/PgDividendStore";
 import { SqliteDividendStore } from "@/infrastructure/sqlite/SqliteDividendStore";
+import { createTestDatabase, type TestDatabase } from "../support/database";
 import { div } from "../support/dividends";
 
 type Opened = { store: DividendStore; close: () => Promise<void> };
+
+/** One for the whole file: making a database takes far longer than emptying it. */
+let postgres: TestDatabase | undefined;
+afterAll(() => postgres?.drop());
 
 const DATABASES: [string, () => Promise<Opened>][] = [
   [
@@ -23,6 +29,14 @@ const DATABASES: [string, () => Promise<Opened>][] = [
           rmSync(dir, { recursive: true, force: true });
         },
       };
+    },
+  ],
+  [
+    "Postgres",
+    async () => {
+      postgres ??= await createTestDatabase();
+      await postgres.reset();
+      return { store: new PgDividendStore(postgres.pool), close: async () => {} };
     },
   ],
 ];
@@ -194,7 +208,8 @@ describe.each(DATABASES)("a DividendStore on %s", (_name, open) => {
       const first = addUpTo2("One", () => (looked(), mayGo));
       await hasLooked;
       const second = addUpTo2("Two");
-      await new Promise((resolve) => setTimeout(resolve, 50)); // time to get in, if it could
+      // If the second could get in, it would finish now. Long enough to open a connection too.
+      await Promise.race([second, new Promise((resolve) => setTimeout(resolve, 500))]);
       go();
       await Promise.all([first, second]);
       expect((await accounts()).map((a) => a.name)).toEqual(["Individual Brokerage", "One"]);
