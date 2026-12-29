@@ -223,12 +223,30 @@
   color: var(--critical);
 }
 
-/* The key for the bars: announced (solid) and estimated (dashed) */
+/* What's expected in the quarter: the answer on this card, so 24px (DESIGN.md) */
+.quarterTotal {
+  margin: 4px 0 2px;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 32px;
+}
+
+/* The key, and the quarters at the other end */
+.chartControls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-top: 12px;
+}
+
+/* Announced (solid) and estimated (dashed) */
 .key {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 16px;
-  margin: 8px 0 0;
+  margin: 0;
   padding: 0;
   list-style: none;
   color: var(--text-secondary);
@@ -241,60 +259,274 @@
   gap: 6px;
 }
 
-/* More than about 12 bars: the chart scrolls sideways instead of squeezing its labels */
-.chartScroll {
-  overflow-x: auto;
+.swatch {
+  width: 14px;
+  height: 12px;
+  background: var(--accent);
+  border-radius: 2px;
 }
 
-.chartBox {
-  height: 300px;
+.swatch[data-estimated],
+.bar [data-estimated] {
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+  border: 1.5px dashed var(--accent);
 }
 
-.chartBox :global(.recharts-wrapper:focus:not(:focus-visible)),
-.chartBox :global(.recharts-surface:focus:not(:focus-visible)) {
-  outline: none;
-}
-
-.chartBox :global(.recharts-surface:focus-visible) {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-  border-radius: 4px;
-}
-
-.tooltip {
-  min-width: 200px;
-  padding: 8px 10px;
-  font-size: 13px;
-  background: var(--surface-1);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
-}
-
-.tooltipTitle {
+.segmented {
   display: flex;
+  padding: 2px;
+  background: var(--hover);
+  border-radius: 8px;
+}
+
+.segmented button {
+  padding: 4px 12px;
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 20px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.segmented button:hover {
+  color: var(--text-primary);
+}
+
+.segmented button[aria-pressed="true"] {
+  background: var(--surface-1);
+  color: var(--text-primary);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+}
+
+.segmented button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* The bars, and the chosen month's payments beside them */
+.upcoming {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 20px 32px;
+  margin: 16px 0 8px;
+}
+
+.columns {
+  position: relative;
+  align-self: start;
+  --plot: 208px;
+  --value-line: 20px;
+}
+
+.plot,
+.monthLabels,
+.columnButtons {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.plot {
+  height: var(--plot);
+  border-bottom: 1px solid var(--gridline);
+}
+
+.column {
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 8px;
-  margin-bottom: 4px;
+  justify-content: flex-end;
+  min-width: 0;
+  height: 100%;
+  /* A bar rises from behind the baseline, not over the labels under it */
+  overflow-y: clip;
+  --bar-height: calc((var(--plot) - var(--value-line)) * var(--value));
+}
+
+.barValue {
+  height: var(--value-line);
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.column[data-open] .barValue {
+  color: var(--text-primary);
+  font-size: 14px;
   font-weight: 600;
 }
 
-.tooltipRow {
+/* Estimated on top of announced. A small payment still shows, at 3px. */
+.bar {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  gap: 2px;
+  width: min(56%, 32px);
+  height: var(--bar-height);
+  min-height: min-content;
+}
+
+.bar span {
+  flex-basis: 0;
+  min-height: 3px;
+  background: var(--accent);
+}
+
+.bar span:first-child {
+  border-radius: 4px 4px 0 0;
+}
+
+.bar [data-estimated]:last-child {
+  border-bottom: 0;
+}
+
+/* A new bar slides up at full size, with its amount on top: stretching it would squash the dashes and
+   the corners. All take the same time, so the taller ones move faster. As on Past Discounts. */
+@keyframes rise {
+  from {
+    transform: translateY(var(--bar-height));
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .barValue,
+  .bar {
+    animation: rise 500ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+}
+
+.monthLabels {
+  padding: 6px 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 16px;
+  text-align: center;
+}
+
+.monthLabels [data-open] {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+/* A month that's over: no bar, no button */
+.monthLabels [data-over] {
+  opacity: 0.5;
+}
+
+.columnButtons {
+  position: absolute;
+  inset: 0;
+}
+
+.columnButtons button {
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.columnButtons button:disabled {
+  cursor: default;
+}
+
+.columnButtons button[aria-pressed="true"] {
+  background: var(--hover);
+}
+
+@media (hover: hover) {
+  .columnButtons button:hover:enabled {
+    background: var(--hover);
+  }
+}
+
+.columnButtons button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.monthHead {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
   margin: 0;
-  line-height: 1.6;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--gridline);
+  font-size: 14px;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
-.tooltipHint {
-  margin-top: 6px;
-  padding-top: 6px;
-  border-top: 1px solid var(--gridline);
+.noPayments {
+  margin: 12px 0 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.payments {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Two lines: the ticker and the amount, then the math and whether it's announced */
+.payments li {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--gridline);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.payments li:last-child {
+  border-bottom: 0;
+}
+
+.payDay {
+  display: grid;
+  grid-row: span 2;
+  place-items: center;
+  height: 32px;
+  background: var(--hover);
+  border-radius: 8px;
+  font-weight: 600;
+}
+
+.payTicker,
+.payAmount {
+  font-weight: 600;
+}
+
+.payAmount,
+.payNote:last-child {
+  text-align: right;
+}
+
+.payNote {
   color: var(--text-secondary);
   font-size: 12px;
 }
 
+@media (max-width: 760px) {
+  .upcoming {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .columns {
+    --plot: 180px;
+  }
+}
+
 /* The holdings table: the all-stores table's style */
 .tableWrap {
+  /* Holds the cells' screen-reader notes, which would otherwise widen the page on a phone */
+  position: relative;
   overflow-x: auto;
 }
 

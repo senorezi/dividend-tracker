@@ -8,7 +8,7 @@ import { statusLine } from "@/lib/dividendText";
 import { accountPath, PORTFOLIO_API, SIGN_IN_PAGE, SIGN_OUT } from "@/lib/routes";
 import AccountTabs, { PANEL_ID, tabId } from "./AccountTabs";
 import HoldingsTable from "./HoldingsTable";
-import PayoutChart from "./PayoutChart";
+import UpcomingDividends from "./UpcomingDividends";
 import styles from "./dividends.module.css";
 
 /**
@@ -97,7 +97,13 @@ export default function DividendView() {
         onChange={accountsChanged}
       />
       <div id={PANEL_ID} role="tabpanel" aria-labelledby={tabId(open)} className={styles.stack}>
-        <PayoutChart points={view.payouts} today={portfolio.today} hasHoldings={view.rows.length > 0} combined={combined} />
+        <UpcomingDividends
+          months={view.months}
+          today={portfolio.today}
+          account={open}
+          hasHoldings={view.rows.length > 0}
+          combined={combined}
+        />
         {/* A table per tab: an edit begun in one account must not carry over to the same ticker in another. */}
         <HoldingsTable
           key={open}

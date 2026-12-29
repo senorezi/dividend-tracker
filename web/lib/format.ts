@@ -2,6 +2,11 @@
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
+const LONG_MONTHS = [
+  "January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December",
+];
+
 const MINUS = "−";
 
 /** "$1,234.50", "−$35.10": dollars with cents, always. */
@@ -37,6 +42,21 @@ export function formatPerShare(value: number): string {
 /** "120", "1,500", "12.5": shares as typed, up to 6 decimals. */
 export function formatShares(value: number): string {
   return value.toLocaleString("en-US", { maximumFractionDigits: 6 });
+}
+
+/** "$156", "$12,346": the nearest dollar, for a bar. */
+export function formatWholeMoney(value: number): string {
+  return `$${Math.round(value).toLocaleString("en-US")}`;
+}
+
+/** "January 2027", from "2027-01". */
+export function formatMonth(month: string): string {
+  return `${LONG_MONTHS[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}`;
+}
+
+/** "Jan", from "2027-01". */
+export function shortMonth(month: string): string {
+  return MONTHS[Number(month.slice(5, 7)) - 1];
 }
 
 /** "Nov 30", with the year only when it isn't `year`: "Dec 29, 2025" when `year` is 2026. */

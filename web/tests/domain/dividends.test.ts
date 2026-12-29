@@ -2,14 +2,16 @@ import { describe, expect, it } from "vitest";
 import {
   combinedHoldings,
   type DividendRecord,
+  forecastMonths,
   marketDate,
   nextPayout,
   normalizeAccountName,
   normalizeTicker,
-  payoutPoints,
+  payoutMonths,
   portfolioRows,
   portfolioTotals,
   type Quote,
+  upcomingPayouts,
 } from "@/core/domain/dividends";
 
 /** A quarterly recurring dividend; override what a case needs. */
@@ -73,6 +75,7 @@ describe("nextPayout: estimated", () => {
       payDate: "2027-03-15",
       perShare: 0.53,
       basedOn: { payDate: "2026-12-15", exDate: "2026-12-01" },
+      lastYear: null,
     });
   });
 
@@ -104,6 +107,64 @@ describe("nextPayout: estimated", () => {
       div({ payDate: "2026-12-18", cashAmount: 2, distributionType: "special", frequency: 0 }),
     ];
     expect(nextPayout(records, "2026-12-21")).toMatchObject({ payDate: "2027-03-15", perShare: 0.53 });
+  });
+});
+
+describe("nextPayout: estimated from last year's date", () => {
+  /** KO's real pay dates: four a year, but not every three months. */
+  const ko = ["2025-12-15", "2026-04-01", "2026-07-01", "2026-10-01", "2026-12-15"].map((payDate) => div({ payDate }));
+
+  it("takes the day it was paid a year earlier, with the last payment's amount", () => {
+    const records = [...ko.slice(0, 4), div({ payDate: "2026-12-15", cashAmount: 0.55 })];
+    expect(nextPayout(records, "2026-12-28")).toEqual({
+      kind: "estimated",
+      payDate: "2027-04-01",
+      perShare: 0.55,
+      basedOn: { payDate: "2026-12-15", exDate: "2026-12-01" },
+      lastYear: "2026-04-01",
+    });
+  });
+
+  it("does so for each payment after it", () => {
+    const next = (today: string) => nextPayout(ko, today)?.payDate;
+    expect(next("2027-04-01")).toBe("2027-04-01");
+    expect(next("2027-04-02")).toBe("2027-07-01");
+    // Less than three months after October's.
+    expect(nextPayout(ko.slice(0, 4), "2026-10-02")?.payDate).toBe("2026-12-15");
+  });
+
+  it("still expects a payment whose even-interval date has passed", () => {
+    expect(nextPayout(ko, "2027-03-20")?.payDate).toBe("2027-04-01");
+  });
+
+  it("uses the interval when nothing was paid around then", () => {
+    const records = [div({ payDate: "2026-06-15" }), div({ payDate: "2026-12-15" })];
+    expect(nextPayout(records, "2026-12-28")).toMatchObject({ payDate: "2027-03-15", lastYear: null });
+  });
+
+  it("ignores a special dividend a year earlier", () => {
+    const records = [
+      div({ payDate: "2026-03-25", distributionType: "special", frequency: 0 }),
+      div({ payDate: "2026-12-15" }),
+    ];
+    expect(nextPayout(records, "2026-12-28")).toMatchObject({ payDate: "2027-03-15", lastYear: null });
+  });
+
+  it("never estimates the same day for two monthly payments in a row", () => {
+    // Feb 14 is as close to Jan 31 as to Feb 28.
+    const records = [div({ payDate: "2026-02-14", frequency: 12 }), div({ payDate: "2026-12-31", frequency: 12 })];
+    expect(nextPayout(records, "2027-01-05")?.payDate).toBe("2027-02-14");
+    expect(nextPayout(records, "2027-02-15")?.payDate).toBe("2027-02-28");
+  });
+
+  it("keeps a weekly payer on its weekday", () => {
+    const records = [div({ payDate: "2025-12-26", frequency: 52 }), div({ payDate: "2026-12-18", frequency: 52 })];
+    expect(nextPayout(records, "2026-12-21")).toMatchObject({ payDate: "2026-12-25", lastYear: null });
+  });
+
+  it("moves a leap day to February 28", () => {
+    const records = [div({ payDate: "2028-02-29" }), div({ payDate: "2028-11-30" })];
+    expect(nextPayout(records, "2028-12-28")?.payDate).toBe("2029-02-28");
   });
 });
 
@@ -241,36 +302,153 @@ describe("portfolioTotals", () => {
   });
 });
 
-describe("payoutPoints", () => {
-  const today = "2026-12-21";
-  const quotes = new Map<string, Quote>();
+/** Quarterly KO, monthly O and annual X, as known on 2026-12-28. */
+const KO = ["2025-12-15", "2026-04-01", "2026-07-01", "2026-10-01", "2026-12-15"].map((payDate) => div({ payDate }));
+const O = [
+  div({ ticker: "O", payDate: "2026-12-15", cashAmount: 0.27, frequency: 12 }),
+  div({ ticker: "O", payDate: "2027-01-15", cashAmount: 0.28, frequency: 12 }),
+];
+const X = [div({ ticker: "X", payDate: "2026-08-20", cashAmount: 2, frequency: 1 })];
 
-  it("has one point per holding with a dated payout, by pay date then ticker", () => {
-    const dividends = [
-      div({ ticker: "KO" }),
-      div({ ticker: "VZ", exDividendDate: "2027-01-08", payDate: "2027-02-01", cashAmount: 0.7075, declarationDate: "2026-12-03" }),
-      div({ ticker: "T", exDividendDate: "2027-01-11", payDate: "2027-02-01", cashAmount: 0.2775 }),
-      div({ ticker: "X", exDividendDate: "2027-01-05", payDate: null, cashAmount: 1 }),
-    ];
-    const holdings = ["KO", "VZ", "T", "X", "BRK.B"].map((ticker) => ({ ticker, shares: 100, avgCost: 1 }));
-    const points = payoutPoints(portfolioRows(holdings, quotes, dividends, today));
-    expect(points.map((p) => [p.ticker, p.payDate])).toEqual([
-      ["T", "2027-02-01"],
-      ["VZ", "2027-02-01"],
-      ["KO", "2027-03-15"],
+describe("upcomingPayouts", () => {
+  const dates = (records: DividendRecord[], today: string, until: string) =>
+    upcomingPayouts(records, today, until).map((p) => [p.payDate, p.estimated]);
+
+  it("continues after the last announced payment, with its amount", () => {
+    expect(upcomingPayouts(O, "2026-12-28", "2027-03-31")).toEqual([
+      { payDate: "2027-01-15", perShare: 0.28, estimated: false },
+      { payDate: "2027-02-15", perShare: 0.28, estimated: true },
+      { payDate: "2027-03-15", perShare: 0.28, estimated: true },
     ]);
-    expect(points[1]).toEqual({
-      ticker: "VZ",
-      payDate: "2027-02-01",
-      exDate: "2027-01-08",
-      perShare: 0.7075,
-      shares: 100,
-      amount: 70.75,
-      estimated: false,
-      declaredOn: "2026-12-03",
-      basedOn: null,
+  });
+
+  it("doesn't estimate payments that are announced, however far ahead", () => {
+    const records = [...KO, div({ payDate: "2027-04-01" }), div({ payDate: "2027-07-01" })];
+    expect(dates(records, "2026-12-28", "2027-12-31")).toEqual([
+      ["2027-04-01", false],
+      ["2027-07-01", false],
+      ["2027-10-01", true],
+      ["2027-12-15", true],
+    ]);
+  });
+
+  it("repeats the same calendar more than a year ahead", () => {
+    expect(dates(KO, "2026-12-28", "2028-04-30").at(-1)).toEqual(["2028-04-01", true]);
+    // In October, December's payment is known only from the year before last.
+    expect(dates(KO.slice(0, 4), "2026-10-20", "2027-12-31")).toEqual([
+      ["2026-12-15", true],
+      ["2027-04-01", true],
+      ["2027-07-01", true],
+      ["2027-10-01", true],
+      ["2027-12-15", true],
+    ]);
+  });
+
+  it("adds payments on the same day, and keeps a special one apart from the estimates", () => {
+    const special = { distributionType: "special", frequency: 0 };
+    const records = [...O, div({ ticker: "O", payDate: "2027-01-15", cashAmount: 1, ...special })];
+    const [first, second] = upcomingPayouts(records, "2026-12-28", "2027-02-28");
+    expect(first).toEqual({ payDate: "2027-01-15", perShare: 1.28, estimated: false });
+    expect(second).toEqual({ payDate: "2027-02-15", perShare: 0.28, estimated: true });
+  });
+
+  it("counts today and the last day, and nothing outside them", () => {
+    expect(dates(O, "2027-01-15", "2027-02-15")).toEqual([["2027-01-15", false], ["2027-02-15", true]]);
+    expect(dates(O, "2027-01-16", "2027-02-14")).toEqual([]);
+  });
+
+  it("estimates a payment announced without a pay date", () => {
+    const records = [...KO, div({ exDividendDate: "2027-03-12", payDate: null })];
+    expect(dates(records, "2026-12-28", "2027-04-30")).toEqual([["2027-04-01", true]]);
+  });
+
+  it("is empty for a dividend that was cut, or none", () => {
+    expect(dates([div({ payDate: "2026-03-15" })], "2026-12-28", "2027-12-31")).toEqual([]);
+    expect(dates([], "2026-12-28", "2027-12-31")).toEqual([]);
+  });
+
+  it("starts with the table's next payout", () => {
+    for (const records of [KO, O, X, KO.slice(0, 3)]) {
+      for (const today of ["2026-12-28", "2027-01-15", "2027-01-16"]) {
+        const next = nextPayout(records, today);
+        const [first] = upcomingPayouts(records, today, "2028-12-31");
+        expect(first?.payDate).toBe(next?.payDate);
+        expect(first?.perShare).toBe(next?.perShare);
+      }
+    }
+  });
+});
+
+describe("forecastMonths", () => {
+  it("is this quarter and the next three while something is still to be paid in it", () => {
+    const months = forecastMonths(O, "2027-02-10");
+    expect(months).toHaveLength(12);
+    expect([months[0], months[11]]).toEqual(["2027-01", "2027-12"]);
+    const april = [div({ ticker: "O", payDate: "2027-04-15", frequency: 12 })];
+    expect(forecastMonths(april, "2027-05-02")[0]).toBe("2027-04");
+    expect(forecastMonths(april, "2027-05-02")[11]).toBe("2028-03");
+  });
+
+  it("starts with the next quarter once nothing is left in this one", () => {
+    expect(forecastMonths([...KO, ...O], "2026-12-28")[0]).toBe("2027-01");
+    // One of several holdings still paying is enough to stay.
+    expect(forecastMonths([...KO, div({ ticker: "T", payDate: "2026-12-31" })], "2026-12-28")[0]).toBe("2026-10");
+  });
+
+  it("starts with the next quarter without any dividends", () => {
+    expect(forecastMonths([], "2026-11-03")[0]).toBe("2027-01");
+  });
+});
+
+describe("payoutMonths", () => {
+  const today = "2026-12-28";
+  const dividends = [...KO, ...O, ...X];
+  const months = forecastMonths(dividends, today);
+  const held = (ticker: string, shares: number) => ({ ticker, shares, avgCost: 1 });
+  const paying = (ticker: string) =>
+    payoutMonths([held(ticker, 1)], dividends, today, months).filter((m) => m.total > 0).map((m) => m.month.slice(5));
+
+  it("counts a holding in every month it pays", () => {
+    expect(paying("O")).toHaveLength(12);
+    expect(paying("KO")).toEqual(["04", "07", "10", "12"]);
+    expect(paying("X")).toEqual(["08"]);
+  });
+
+  it("adds up what's announced and what's estimated, by date then ticker", () => {
+    const more = [...dividends, div({ ticker: "A", payDate: "2027-04-15", cashAmount: 1 })];
+    const april = payoutMonths([held("O", 100), held("KO", 10), held("A", 5)], more, today, months)[3];
+    expect(april.month).toBe("2027-04");
+    expect(april.payments.map((p) => [p.payDate, p.ticker, p.amount, p.estimated])).toEqual([
+      ["2027-04-01", "KO", 5.3, true],
+      ["2027-04-15", "A", 5, false],
+      ["2027-04-15", "O", 28, true],
+    ]);
+    expect(april).toMatchObject({ announced: 5, estimated: 33.3, total: 38.3 });
+  });
+
+  it("keeps months without payments", () => {
+    const none = { announced: 0, estimated: 0, total: 0, payments: [] };
+    expect(payoutMonths([held("KO", 1)], dividends, today, months)[0]).toEqual({ month: "2027-01", ...none });
+    expect(payoutMonths([], dividends, today, months)).toEqual(months.map((month) => ({ month, ...none })));
+    expect(payoutMonths([held("BRK.B", 1)], dividends, today, months).every((m) => m.total === 0)).toBe(true);
+  });
+
+  it("counts only what's still to come this month", () => {
+    const now = "2027-01-16";
+    const [january, february] = payoutMonths([held("O", 1)], dividends, now, forecastMonths(dividends, now));
+    expect(january).toMatchObject({ month: "2027-01", total: 0 });
+    expect(february.total).toBe(0.28);
+  });
+
+  it("gives the accounts' sum when they're added together", () => {
+    const accounts = [
+      { id: 1, name: "One", holdings: [held("O", 12.5), held("KO", 3)] },
+      { id: 2, name: "Two", holdings: [held("O", 4), held("X", 7)] },
+    ];
+    const each = accounts.map((a) => payoutMonths(a.holdings, dividends, today, months));
+    payoutMonths(combinedHoldings(accounts), dividends, today, months).forEach((m, i) => {
+      expect(m.total).toBeCloseTo(each[0][i].total + each[1][i].total);
     });
-    expect(points[2]).toMatchObject({ estimated: true, exDate: null, declaredOn: null, basedOn: "2026-12-15" });
   });
 });
 

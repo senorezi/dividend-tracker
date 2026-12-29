@@ -285,7 +285,8 @@ describe("getPortfolio", () => {
     const [first, second] = p.accounts;
     expect(first.rows.map((r) => r.ticker)).toEqual(["KO", "O"]);
     expect(first.rows[1].payout).toBeCloseTo(2.745);
-    expect(first.payouts.map((x) => x.ticker)).toEqual(["O"]);
+    expect(first.months.map((m) => m.month)).toEqual(p.accounts[1].months.map((m) => m.month));
+    expect(first.months[0]).toMatchObject({ month: "2027-01", payments: [{ ticker: "O", payDate: "2027-01-15" }] });
     expect(first.totals.holdings).toBe(2);
     expect(second.rows.map((r) => r.ticker)).toEqual(["O"]);
     expect(second.totals.nextPayouts).toBeCloseTo(1.098);
@@ -314,7 +315,8 @@ describe("getPortfolio", () => {
     expect(p.accounts[0].totals.value).toBeCloseTo(186.76);
     expect(p.accounts[1].totals.value).toBeCloseTo(674.78);
     expect(p.accounts[1].rows[0].gain).toBeCloseTo(3.38);
-    expect(p.accounts.map((a) => a.payouts.length)).toEqual([0, 1, 0]);
+    expect(p.accounts.map((a) => a.months[0].payments.length)).toEqual([0, 1, 0]);
+    expect(p.accounts.map((a) => a.months.length)).toEqual([12, 12, 12]);
     expect(p.pricesAsOf).toBe("2026-12-18");
     expect(accounts.asked).toEqual([["KO", "O"]]);
   });
@@ -329,7 +331,7 @@ describe("getPortfolio", () => {
     expect(p.combined?.totals.value).toBeCloseTo(747.04);
     const sample = (await cases.getPortfolio(null)).combined;
     expect(sample?.rows.map((r) => [r.ticker, r.shares])).toEqual([["KO", 10], ["O", 14]]);
-    expect(sample?.payouts).toHaveLength(1);
+    expect(sample?.months[0].payments).toHaveLength(1);
   });
 
   it("says when the prices are from (the newest close) and how the last run went", async () => {

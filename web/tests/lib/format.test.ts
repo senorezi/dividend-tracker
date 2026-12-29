@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { formatDayIn, formatMoney, formatPerShare, formatShares, formatSignedMoney, formatSignedPercent } from "@/lib/format";
+import { formatDayIn, formatMoney, formatMonth, formatPerShare, formatShares, formatSignedMoney, formatSignedPercent, shortMonth } from "@/lib/format";
+
+describe("months", () => {
+  it("writes a month in full with its year, or in three letters", () => {
+    expect(formatMonth("2027-01")).toBe("January 2027");
+    expect(shortMonth("2027-12")).toBe("Dec");
+  });
+});
 
 // The numbers on the page. Minus signs are real minus signs (−), not hyphens.
 describe("money formats", () => {

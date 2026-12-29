@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { PayoutPoint, PortfolioRow } from "@/core/domain/dividends";
+import type { PortfolioRow } from "@/core/domain/dividends";
 import {
-  chartSummary,
+  estimateBasis,
   marketDay,
   nextPayoutCell,
   payoutMath,
@@ -79,10 +79,35 @@ describe("nextPayoutCell", () => {
   it("marks an estimate and says what it repeats", () => {
     expect(
       nextPayoutCell(
-        { kind: "estimated", payDate: "2027-03-15", perShare: 0.53, basedOn: { payDate: "2026-12-15", exDate: "2026-12-01" } },
+        {
+          kind: "estimated",
+          payDate: "2027-03-15",
+          perShare: 0.53,
+          basedOn: { payDate: "2026-12-15", exDate: "2026-12-01" },
+          lastYear: null,
+        },
         TODAY,
       ),
     ).toEqual({ date: "Mar 15, 2027", estimated: true, note: "Estimated: the Dec 15 payment, one period later" });
+  });
+
+  it("says when an estimate uses last year's date", () => {
+    expect(
+      nextPayoutCell(
+        {
+          kind: "estimated",
+          payDate: "2027-04-01",
+          perShare: 0.53,
+          basedOn: { payDate: "2026-12-15", exDate: "2026-12-01" },
+          lastYear: "2026-04-01",
+        },
+        TODAY,
+      ),
+    ).toEqual({
+      date: "Apr 1, 2027",
+      estimated: true,
+      note: "Estimated: a year after the Apr 1 payment, with the Dec 15 payment's amount",
+    });
   });
 
   it("says when there's no dividend", () => {
@@ -130,35 +155,22 @@ describe("priceCell", () => {
   });
 });
 
-const point = (over: Partial<PayoutPoint>): PayoutPoint => ({
-  ticker: "O",
-  payDate: "2027-01-15",
-  exDate: "2026-12-31",
-  perShare: 0.2745,
-  shares: 200,
-  amount: 54.9,
-  estimated: false,
-  declaredOn: "2026-12-08",
-  basedOn: null,
-  ...over,
-});
+describe("estimateBasis", () => {
+  it("names one payment when the date and the amount come from the same one", () => {
+    expect(estimateBasis("2026-06-15", "2026-06-15", TODAY)).toBe("a year after the Jun 15 payment");
+  });
 
-describe("payoutMath", () => {
-  it("shows the multiplication", () => {
-    expect(payoutMath(point({}))).toBe("$0.2745 × 200 shares = $54.90");
-    expect(payoutMath(point({ shares: 1, perShare: 0.53, amount: 0.53 }))).toBe("$0.53 × 1 share = $0.53");
+  it("adds the year when it isn't this year", () => {
+    expect(estimateBasis("2026-12-15", "2025-12-29", TODAY)).toBe(
+      "a year after the Dec 29, 2025 payment, with the Dec 15 payment's amount",
+    );
   });
 });
 
-describe("chartSummary", () => {
-  it("describes the chart for a screen reader", () => {
-    const points = [point({}), point({ ticker: "KO", payDate: "2027-03-15", estimated: true, amount: 63.6 })];
-    expect(chartSummary(points, TODAY)).toBe(
-      "Bar chart of the next dividend of 2 holdings, paid from Jan 15, 2027 to Mar 15, 2027; 1 is an estimate. The table below has the same values.",
-    );
-    expect(chartSummary([point({})], TODAY)).toBe(
-      "Bar chart of the next dividend of 1 holding, paid Jan 15, 2027. The table below has the same values.",
-    );
+describe("payoutMath", () => {
+  it("shows what's multiplied", () => {
+    expect(payoutMath({ perShare: 0.2745, shares: 200 })).toBe("$0.2745 × 200 shares");
+    expect(payoutMath({ perShare: 0.53, shares: 1 })).toBe("$0.53 × 1 share");
   });
 });
 

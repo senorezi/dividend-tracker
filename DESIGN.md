@@ -201,11 +201,11 @@ A near-colorless neutral system with one blue accent and five categorical line c
 ### Named Rules
 **The Tabular Figures Rule.** Numbers that line up use tabular figures (`font-variant-numeric: tabular-nums`): the table and the tooltip's values.
 
-**The Small Type Rule.** Hierarchy comes from weight (600 vs 400) and color (Ink vs Pencil Gray), not from size jumps. Apart from the page title, sizes stay between 12 and 17px. Two exceptions, both numbers that are the answer on their surface: the values in **Biggest offers this week** and the store page's three figures are 24px/600 tabular (decided 2026-12-06).
+**The Small Type Rule.** Hierarchy comes from weight (600 vs 400) and color (Ink vs Pencil Gray), not from size jumps. Apart from the page title, sizes stay between 12 and 17px. Three exceptions, all numbers that are the answer on their surface: the values in **Biggest offers this week** and the store page's three figures are 24px/600 tabular (decided 2026-12-06); on this site, the quarter's total in **Upcoming dividends** (2026-12-28).
 
 ## Layout
 
-**On this site** a page is the byline, then a column 1120px wide at most, starting at the window's left edge, with 24px side padding and 40px above (64px below): the header, the payout chart card, the holdings card. (Inside Past Discounts' portfolio shell, until 2026-12-25, the same column sat right of a 220px Projects menu.) Past Discounts' dashboard stacks its header, a wrapping filter row, the chart card and the week details panel the same way.
+**On this site** a page is the byline, then a column 1120px wide at most, starting at the window's left edge, with 24px side padding and 40px above (64px below): the header, the Upcoming dividends card, the holdings card. (Inside Past Discounts' portfolio shell, until 2026-12-25, the same column sat right of a 220px Projects menu.) Past Discounts' dashboard stacks its header, a wrapping filter row, the chart card and the week details panel the same way.
 
 Spacing steps are 4, 8, 12, 16, 24 and 40px. Elements inside a row are 6–8px apart, rows 12–16px, sections 24px. The chart is a fixed 380px tall at every width, and the table scrolls inside a 420px frame with a sticky header. The filter row wraps instead of switching layouts at breakpoints; the picker grows from 520px toward 760px.
 
@@ -220,6 +220,13 @@ Flat by default. Cards, fields and emails sit on the page with a hairline border
 
 ### Named Rules
 **The Flat Page Rule.** Anything that's part of the page is flat. A shadow means "this is floating over the page", and nothing else gets one.
+
+## Motion
+
+Short, and only where something changes. The page is complete without it. No library, no bounce, nothing on scroll.
+
+- **Bars rise** (500ms, `cubic-bezier(0.16, 1, 0.3, 1)`), as on Past Discounts: a new bar slides up from behind the baseline at full size, with its amount on top. Stretching it would squash the dashes and the corners. All bars take the same time, never one after another.
+- **Under reduced motion** the bars appear in place.
 
 ## Shapes
 
@@ -276,8 +283,12 @@ The table style above, at full page height (the page scrolls, not the table; it 
 ### Ladder ("How often it reached each level")
 A static list: each level is a row with its label, an 8px bar on a Wash track, a tabular Pencil Gray count ("47 of 49", "every week", "never"), and a **typical** tag (the Tags style) on the row the typical week sits on. Levels with the same count show once, at the highest. The bar is the store's series color, the one place series color appears outside the chart besides the best-week bars, because it is data.
 
-### Payout bars (Dividend Calculator)
-One bar per holding's next payout, sorted by pay date, in series color 1 only: one series, so no legend beyond a small key. Bars are at most 24px wide with 4px rounded tops on the baseline; the x-axis label is the ticker over the pay date. An announced payout is a solid bar; an estimated one is a 15% tint with a dashed 1.5px outline (the dashed-is-a-guess rule), and the key shows only the kinds on the chart. No number on the bars: hovering or focusing a bar shows a tooltip with the date, the amount and the math (shares × per share). Each bar takes 64px, so with many holdings the chart scrolls sideways instead of squeezing. The holdings table below is its accessible equal.
+### Upcoming dividends (Dividend Tracker)
+A quarter's income as three monthly bars, beside the selected month's payments. The quarter's total comes first (24px/600), then one 13px Pencil Gray line with the months and how much is announced. The key sits left and the quarters right, in the Segmented toggle (Q1–Q4).
+
+- **Bars:** series color 1 only, at most 32px wide with 4px top corners, on a Rule Line baseline in a 208px plot (180px under 760px). Announced is solid at the bottom; estimated is a 15% tint with a dashed 1.5px outline on top of it, 2px apart. A payment never shrinks below 3px. Each bar carries its amount in whole dollars (12px Pencil Gray; 14px/600 Ink for the selected month), so there's no axis, grid or tooltip.
+- **Selecting:** the whole column is the button, with 8px corners and a Wash fill on hover and when selected. A month that's over has a dimmed label and can't be selected.
+- **Payments:** rows on Rule Line hairlines. The day in a 32px Wash square, the ticker and amount at 14px/600, then the math and "announced" or the dashed **estimated** tag at 12px. They go under the bars below 760px.
 
 ### Holdings table (Dividend Calculator)
 The sortable table pattern above: one row per ticker, numbers right-aligned in tabular figures, and a totals row in the footer. Gain/loss is signed text in Ink (a real minus sign), never red or green. An estimated next payout carries an **estimated** tag in the Tags style with a dashed border. Notes a sighted reader gets from a tooltip (an estimate's basis, a missing price) are also in the row as screen-reader text. Under 640px the ticker column sticks while the table scrolls sideways.

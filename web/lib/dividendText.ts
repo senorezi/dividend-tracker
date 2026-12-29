@@ -1,7 +1,7 @@
 // The Dividend Tracker's words, written from the data: the status line, the next
-// payout and price cells, the chart's tooltip math and its screen-reader summary.
+// payout and price cells, where an estimate comes from, and a payment's math.
 
-import type { NextPayout, PayoutPoint, Portfolio, PortfolioRow } from "@/core/domain/dividends";
+import type { NextPayout, Payment, Portfolio, PortfolioRow } from "@/core/domain/dividends";
 import { addDays } from "@/core/domain/dates";
 import { formatDayIn, formatMoney, formatPerShare, formatShares } from "@/lib/format";
 
@@ -34,6 +34,13 @@ export function statusLine(p: Pick<Portfolio, "pricesAsOf" | "lastRun" | "today"
   return { text: asOf, warning: false };
 }
 
+/** Where an estimate comes from: "a year after the Apr 1 payment, with the Dec 15 payment's amount". */
+export function estimateBasis(basedOn: string, lastYear: string | null, today: string): string {
+  if (lastYear === null) return `the ${day(basedOn, today)} payment, one period later`;
+  const date = `a year after the ${day(lastYear, today)} payment`;
+  return lastYear === basedOn ? date : `${date}, with the ${day(basedOn, today)} payment's amount`;
+}
+
 /** The table's next-payout cell: the date, whether it's an estimate, and what it's based on. */
 export function nextPayoutCell(
   next: NextPayout | null,
@@ -44,7 +51,7 @@ export function nextPayoutCell(
     return {
       date: day(next.payDate, today),
       estimated: true,
-      note: `Estimated: the ${day(next.basedOn.payDate, today)} payment, one period later`,
+      note: `Estimated: ${estimateBasis(next.basedOn.payDate, next.lastYear, today)}`,
     };
   }
   if (next.payDate === null) {
@@ -75,22 +82,9 @@ export function priceCell(row: PortfolioRow, today: string): { text: string; not
   return { text: formatMoney(row.price), note: null };
 }
 
-/** "$0.2745 × 200 shares = $54.90". */
-export function payoutMath(p: PayoutPoint): string {
-  const shares = `${formatShares(p.shares)} ${p.shares === 1 ? "share" : "shares"}`;
-  return `${formatPerShare(p.perShare)} × ${shares} = ${formatMoney(p.amount)}`;
-}
-
-/** The chart's accessible name: what it shows, and where the same numbers are. */
-export function chartSummary(points: readonly PayoutPoint[], today: string): string {
-  const n = points.length;
-  const holdings = `${n} ${n === 1 ? "holding" : "holdings"}`;
-  const first = day(points[0].payDate, today);
-  const last = day(points[n - 1].payDate, today);
-  const when = first === last ? `paid ${first}` : `paid from ${first} to ${last}`;
-  const estimates = points.filter((p) => p.estimated).length;
-  const estimateNote = estimates === 0 ? "" : `; ${estimates} ${estimates === 1 ? "is an estimate" : "are estimates"}`;
-  return `Bar chart of the next dividend of ${holdings}, ${when}${estimateNote}. The table below has the same values.`;
+/** "$0.2745 × 200 shares". */
+export function payoutMath({ perShare, shares }: Pick<Payment, "perShare" | "shares">): string {
+  return `${formatPerShare(perShare)} × ${formatShares(shares)} ${shares === 1 ? "share" : "shares"}`;
 }
 
 const SIGN_IN_ERRORS: Record<string, string> = {

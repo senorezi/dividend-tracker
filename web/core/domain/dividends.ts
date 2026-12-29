@@ -2,7 +2,7 @@
 // is paid. Dates are YYYY-MM-DD in the market's time zone (Eastern).
 // Designed in docs/updates/2026-12-21-dividend-calculator-plan.md.
 
-import { addDays, localDate } from "./dates";
+import { addDays, daysBetween, localDate } from "./dates";
 
 /** US markets' time zone: "today" and "yesterday's close" are Eastern dates. */
 export const MARKET_TIME_ZONE = "America/New_York";
@@ -12,6 +12,9 @@ export const MAX_HOLDINGS = 50;
 
 /** The most accounts, so the tabs fit in a row. */
 export const MAX_ACCOUNTS = 5;
+
+/** How far ahead the chart looks: four quarters. */
+export const FORECAST_MONTHS = 12;
 
 /** A named group of holdings, such as "Roth IRA": a tab on the page. */
 export type Account = { id: number; name: string };
@@ -55,8 +58,10 @@ export type NextPayout =
       kind: "estimated";
       payDate: string;
       perShare: number;
-      /** The payment the estimate repeats. */
+      /** The latest payment: the estimate repeats its amount. */
       basedOn: { payDate: string; exDate: string };
+      /** The payment a year before this one, when the date comes from it; null when it's an even interval. */
+      lastYear: string | null;
     };
 
 /** Today's date where the market is. */
@@ -83,21 +88,63 @@ function addMonths(day: string, months: number): string {
   return first.toISOString().slice(0, 10);
 }
 
+/** Whether a frequency is a whole number of months: annual, quarterly, monthly… */
+function paysByMonth(frequency: number | null): frequency is number {
+  return frequency !== null && frequency > 0 && 12 % frequency === 0;
+}
+
 /** How to move a payment forward by n periods, for a frequency; null if it has no regular period. */
 function periodStep(frequency: number | null): ((day: string, n: number) => string) | null {
   if (frequency === null || frequency <= 0) return null;
-  if (12 % frequency === 0) return (day, n) => addMonths(day, (12 / frequency) * n);
+  if (paysByMonth(frequency)) return (day, n) => addMonths(day, (12 / frequency) * n);
   return (day, n) => addDays(day, Math.round(365 / frequency) * n);
 }
 
 const RECURRING = new Set(["recurring", null]);
 
 /**
+ * When the nth payment after the latest one is expected. Companies don't always pay at even
+ * intervals (KO: December 15, then April 1), so it's the day of the payment a year earlier, when
+ * there was one closer to this interval's date than to the one before or after. Otherwise it's
+ * the interval's date. Weekly payers keep the interval: a year later is another weekday.
+ * More than a year ahead, it's the estimate for a year earlier again.
+ */
+function estimatedDate(
+  last: DividendRecord,
+  recurring: readonly DividendRecord[],
+  n: number,
+): { payDate: string; lastYear: string | null } {
+  const step = periodStep(last.frequency)!;
+  const even = step(last.payDate!, n);
+  if (!paysByMonth(last.frequency)) return { payDate: even, lastYear: null };
+  if (n > last.frequency) {
+    return { payDate: addMonths(estimatedDate(last, recurring, n - last.frequency).payDate, 12), lastYear: null };
+  }
+  const [before, after] = [step(last.payDate!, n - 1), step(last.payDate!, n + 1)];
+  const [closest] = recurring
+    .map((r) => ({ payDate: addMonths(r.payDate!, 12), lastYear: r.payDate! }))
+    .filter(({ payDate }) => {
+      const off = daysBetween(payDate, even);
+      // A tie goes to the earlier interval, so no payment is expected twice.
+      return off < daysBetween(payDate, before) && off <= daysBetween(payDate, after);
+    })
+    .sort((a, b) => daysBetween(a.payDate, even) - daysBetween(b.payDate, even));
+  return closest ?? { payDate: even, lastYear: null };
+}
+
+/** The payments estimates come from, latest first: regular ones with a pay date. */
+function recurringPayments(records: readonly DividendRecord[]): DividendRecord[] {
+  return records
+    .filter((r) => r.payDate !== null && RECURRING.has(r.distributionType) && periodStep(r.frequency) !== null)
+    .sort((a, b) => b.payDate!.localeCompare(a.payDate!));
+}
+
+/**
  * The next dividend of one ticker, from its records:
  * - announced: the earliest pay date on or after today (a declared one without a pay
  *   date counts by its ex-dividend date); payments on the same day are added together;
- * - estimated: otherwise the latest recurring payment, moved forward one period at a
- *   time until it's on or after today, with the same amount;
+ * - estimated: otherwise the first date expected after the latest recurring payment
+ *   (estimatedDate) that's on or after today, with that payment's amount;
  * - null: no records, only special or irregular ones, or the last payment more than
  *   two periods ago (the dividend was probably cut).
  */
@@ -118,21 +165,54 @@ export function nextPayout(records: readonly DividendRecord[], today: string): N
     };
   }
 
-  const last = records
-    .filter((r) => r.payDate !== null && RECURRING.has(r.distributionType) && periodStep(r.frequency) !== null)
-    .sort((a, b) => b.payDate!.localeCompare(a.payDate!))[0];
+  const recurring = recurringPayments(records);
+  const last = recurring[0];
   if (!last) return null;
-  const step = periodStep(last.frequency)!;
-  const lastPay = last.payDate!;
-  if (step(lastPay, 2) < today) return null;
+  if (periodStep(last.frequency)!(last.payDate!, 2) < today) return null;
   let n = 1;
-  while (step(lastPay, n) < today) n++;
+  while (estimatedDate(last, recurring, n).payDate < today) n++;
   return {
     kind: "estimated",
-    payDate: step(lastPay, n),
+    ...estimatedDate(last, recurring, n),
     perShare: last.cashAmount,
-    basedOn: { payDate: lastPay, exDate: last.exDividendDate },
+    basedOn: { payDate: last.payDate!, exDate: last.exDividendDate },
   };
+}
+
+/**
+ * Every dividend of one ticker from today to a last day, by date: the announced ones, with
+ * payments on the same day added together, then estimates after the latest known payment. The
+ * first is nextPayout's, except that a dividend announced without a pay date is estimated here.
+ */
+export function upcomingPayouts(
+  records: readonly DividendRecord[],
+  today: string,
+  until: string,
+): { payDate: string; perShare: number; estimated: boolean }[] {
+  const announced = new Map<string, number>();
+  for (const { payDate, cashAmount } of records) {
+    if (payDate === null || payDate < today || payDate > until) continue;
+    announced.set(payDate, (announced.get(payDate) ?? 0) + cashAmount);
+  }
+  const payouts = [...announced].map(([payDate, perShare]) => ({ payDate, perShare: round(perShare), estimated: false }));
+
+  const recurring = recurringPayments(records);
+  const last = recurring[0];
+  if (last && periodStep(last.frequency)!(last.payDate!, 2) >= today) {
+    for (let n = 1; ; n++) {
+      const { payDate } = estimatedDate(last, recurring, n);
+      if (payDate > until) break;
+      if (payDate >= today) payouts.push({ payDate, perShare: last.cashAmount, estimated: true });
+    }
+  }
+  return payouts.sort((a, b) => a.payDate.localeCompare(b.payDate));
+}
+
+/** Dividend records grouped by their ticker. */
+function byTicker(dividends: readonly DividendRecord[]): Map<string, DividendRecord[]> {
+  const groups = new Map<string, DividendRecord[]>();
+  for (const d of dividends) groups.set(d.ticker, [...(groups.get(d.ticker) ?? []), d]);
+  return groups;
 }
 
 /** Sums and products of amounts, without floating-point dust (0.7075 × 100, 0.5 + 1.25). */
@@ -179,26 +259,32 @@ export type PortfolioTotals = {
   nextPayouts: number;
 };
 
-/** One bar on the chart: a holding's next dividend with a known pay date. */
-export type PayoutPoint = {
+/** One dividend expected from a holding: announced, or estimated. */
+export type Payment = {
   ticker: string;
   payDate: string;
-  /** Known for an announced dividend; null for an estimate. */
-  exDate: string | null;
   perShare: number;
   shares: number;
+  /** shares × perShare. */
   amount: number;
   estimated: boolean;
-  declaredOn: string | null;
-  /** The pay date an estimate repeats. */
-  basedOn: string | null;
 };
 
-/** What a tab shows: the table, its totals and the chart's bars. */
+/** One bar on the chart: everything expected in a month, "2027-01". */
+export type PayoutMonth = {
+  month: string;
+  announced: number;
+  estimated: number;
+  total: number;
+  /** By pay date then ticker. */
+  payments: Payment[];
+};
+
+/** What a tab shows: the table, its totals and the chart's bars, which are the same months in every tab. */
 export type PortfolioView = {
   rows: PortfolioRow[];
   totals: PortfolioTotals;
-  payouts: PayoutPoint[];
+  months: PayoutMonth[];
 };
 
 export type AccountPortfolio = Account & PortfolioView;
@@ -221,12 +307,12 @@ export type Portfolio = {
  * average cost weighted by them. The cost isn't rounded, so the totals match the accounts'.
  */
 export function combinedHoldings(accounts: readonly AccountHoldings[]): Holding[] {
-  const byTicker = new Map<string, { shares: number; cost: number }>();
+  const sums = new Map<string, { shares: number; cost: number }>();
   for (const h of accounts.flatMap((a) => a.holdings)) {
-    const sum = byTicker.get(h.ticker) ?? { shares: 0, cost: 0 };
-    byTicker.set(h.ticker, { shares: sum.shares + h.shares, cost: sum.cost + h.shares * h.avgCost });
+    const sum = sums.get(h.ticker) ?? { shares: 0, cost: 0 };
+    sums.set(h.ticker, { shares: sum.shares + h.shares, cost: sum.cost + h.shares * h.avgCost });
   }
-  return [...byTicker]
+  return [...sums]
     .map(([ticker, { shares, cost }]) => ({ ticker, shares: round(shares), avgCost: cost / shares }))
     .sort((a, b) => a.ticker.localeCompare(b.ticker));
 }
@@ -282,25 +368,39 @@ export function portfolioTotals(rows: readonly PortfolioRow[]): PortfolioTotals 
   };
 }
 
-/** The chart's bars: holdings whose next dividend has a pay date, by pay date then ticker. */
-export function payoutPoints(rows: readonly PortfolioRow[]): PayoutPoint[] {
-  return rows
-    .flatMap((r): PayoutPoint[] => {
-      const n = r.next;
-      if (!n || n.payDate === null || r.payout === null) return [];
-      return [
-        {
-          ticker: r.ticker,
-          payDate: n.payDate,
-          exDate: n.kind === "announced" ? n.exDate : null,
-          perShare: n.perShare,
-          shares: r.shares,
-          amount: r.payout,
-          estimated: n.kind === "estimated",
-          declaredOn: n.kind === "announced" ? n.declaredOn : null,
-          basedOn: n.kind === "estimated" ? n.basedOn.payDate : null,
-        },
-      ];
-    })
+/** The chart's months: this quarter and the next three, or the next four once nothing is left in this one. */
+export function forecastMonths(dividends: readonly DividendRecord[], today: string): string[] {
+  const quarter = `${today.slice(0, 5)}${String(Math.floor((Number(today.slice(5, 7)) - 1) / 3) * 3 + 1).padStart(2, "0")}-01`;
+  const next = addMonths(quarter, 3);
+  const left = [...byTicker(dividends).values()].some((records) => upcomingPayouts(records, today, addDays(next, -1)).length > 0);
+  return Array.from({ length: FORECAST_MONTHS }, (_, i) => addMonths(left ? quarter : next, i).slice(0, 7));
+}
+
+/** The chart's bars: what these holdings are expected to pay in each of the months. */
+export function payoutMonths(
+  holdings: readonly Holding[],
+  dividends: readonly DividendRecord[],
+  today: string,
+  months: readonly string[],
+): PayoutMonth[] {
+  const records = byTicker(dividends);
+  const until = addDays(addMonths(`${months[months.length - 1]}-01`, 1), -1);
+  const payments = holdings
+    .flatMap((h) =>
+      upcomingPayouts(records.get(h.ticker) ?? [], today, until).map(
+        (p): Payment => ({ ticker: h.ticker, shares: h.shares, amount: round(h.shares * p.perShare), ...p }),
+      ),
+    )
     .sort((a, b) => a.payDate.localeCompare(b.payDate) || a.ticker.localeCompare(b.ticker));
+  const sum = (list: readonly Payment[]) => round(list.reduce((total, p) => total + p.amount, 0));
+  return months.map((month) => {
+    const paid = payments.filter((p) => p.payDate.startsWith(month));
+    return {
+      month,
+      announced: sum(paid.filter((p) => !p.estimated)),
+      estimated: sum(paid.filter((p) => p.estimated)),
+      total: sum(paid),
+      payments: paid,
+    };
+  });
 }

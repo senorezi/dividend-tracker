@@ -4,12 +4,13 @@
 import type { AccountHoldings, Holding, Portfolio, PortfolioView, Quote } from "../domain/dividends";
 import {
   combinedHoldings,
+  forecastMonths,
   MAX_ACCOUNTS,
   MAX_HOLDINGS,
   marketDate,
   normalizeAccountName,
   normalizeTicker,
-  payoutPoints,
+  payoutMonths,
   portfolioRows,
   portfolioTotals,
 } from "../domain/dividends";
@@ -73,9 +74,10 @@ export function makeDividendUseCases({ store, source, clock, demo }: DividendDep
         prices.map((p) => [p.ticker, { close: p.close, asOf: p.asOf, status: p.status }]),
       );
       const today = marketDate(clock.now());
+      const months = forecastMonths(dividends, today);
       const view = (held: readonly Holding[]): PortfolioView => {
         const rows = portfolioRows(held, quotes, dividends, today);
-        return { rows, totals: portfolioTotals(rows), payouts: payoutPoints(rows) };
+        return { rows, totals: portfolioTotals(rows), months: payoutMonths(held, dividends, today, months) };
       };
       const dates = [...quotes.values()].map((q) => q.asOf).filter((d): d is string => d !== null);
       return {
