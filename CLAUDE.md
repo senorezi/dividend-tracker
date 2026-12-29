@@ -7,14 +7,15 @@ Your stock holdings in up to 5 accounts, their value and each one's next dividen
 ## Layout
 
 - `web/`: the Next.js 16 site, the whole application (`core/domain/`, `core/application/`, `infrastructure/`, `app/`, `lib/`, `composition.ts`). Read [web/AGENTS.md](web/AGENTS.md) before writing web code: this Next.js version differs from what you know. Links and fetches go through `web/lib/routes.ts`; the owner's name is in `web/lib/profile.ts`.
-- `deploy/`, `scripts/`: systemd units, the Caddy site file, and the setup, deploy and backup scripts. The server's shared base (Caddy's main config, firewall) is in the `carl-castillo-portfolio` repository.
-- `dividends.db` (your holdings) and `web/.env.local` (`MASSIVE_API_KEY`, `GOOGLE_CLIENT_SECRET`, `SESSION_SECRET` and the rest) are private and gitignored; never print or commit them.
+- `deploy/`, `scripts/`: systemd units, the Caddy site file, and the setup, deploy and backup scripts, with what each database account may do (`web-grants.sql`, `check-rights.sh`). The server's shared base (Caddy's main config, firewall) is in the `carl-castillo-portfolio` repository.
+- The data is in Postgres, database `dividends`, on the server. A new table or column also needs its line in `scripts/web-grants.sql`.
+- `dividends.db` (your holdings, on the PC) and `web/.env.local` (`MASSIVE_API_KEY`, `GOOGLE_CLIENT_SECRET`, `SESSION_SECRET` and the rest) are private and gitignored; never print or commit them.
 
 ## Architecture
 
 Clean architecture: imports point inward, use cases receive their adapters, tests use fakes instead of Massive, Google or files where they can. `web/tests/architecture.test.ts` enforces this.
 
-The data is moving from SQLite to Postgres ([plan](docs/updates/2026-12-28-postgres-plan.md)). Until SQLite is gone, a schema change goes in both `web/infrastructure/sqlite/dividendSchema.ts` and a new file in `web/database/migrations/`. A rule and its write go in one `changing` (`dividendPorts.ts`).
+The live site has used Postgres since 2026-12-28 ([plan](docs/updates/2026-12-28-postgres-plan.md)); SQLite stays in the code at least a week as the way back. Until it's gone, a schema change goes in both `web/infrastructure/sqlite/dividendSchema.ts` and a new file in `web/database/migrations/`. A rule and its write go in one `changing` (`dividendPorts.ts`).
 
 ## Tests
 

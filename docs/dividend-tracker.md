@@ -6,7 +6,7 @@ One of four projects in Carl Castillo's portfolio, each in its own repository. H
 
 ## Layout
 
-`web/` is the whole application: Next.js 16, React 19 and Recharts, with its data in SQLite. It's moving to PostgreSQL ([plan](updates/2026-12-28-postgres-plan.md)): the code can use either, and the server still uses SQLite. It follows clean architecture, and `web/tests/architecture.test.ts` enforces the direction of imports:
+`web/` is the whole application: Next.js 16, React 19 and Recharts, with its data in PostgreSQL ([why](adr/0006-postgres-for-the-portfolio-data.md)). Until 2026-12-28 it was in SQLite, which the code can still use while it's kept as a way back. It follows clean architecture, and `web/tests/architecture.test.ts` enforces the direction of imports:
 
 | Folder | Holds | May import |
 |---|---|---|
@@ -134,20 +134,22 @@ Everything goes through one port, `DividendStore`, with two ways in. `reading` a
 
 There are two stores behind the port, and `web/tests/infrastructure/dividendStore.test.ts` asks the same of both:
 
-- **SQLite**, `dividends.db`, described below: what the server uses now.
-- **Postgres**, used when `DIVIDENDS_DATABASE_URL` is set. The tables are in `web/database/migrations/`, one numbered file per change; `node database/migrate.mjs` applies each once. To change a table, add a file, never edit one that has run. Shares, costs and amounts are exact decimals (`numeric`), dates are `date`. A change locks the `accounts` table; reading never waits.
+- **Postgres**, used when `DIVIDENDS_DATABASE_URL` is set: what the server uses since 2026-12-28. The tables are in `web/database/migrations/`, one numbered file per change; `node database/migrate.mjs` applies each once. To change a table, add a file, never edit one that has run. Shares, costs and amounts are exact decimals (`numeric`), dates are `date`. A change locks the `accounts` table; reading never waits.
+- **SQLite**, `dividends.db`, used without that setting. On the server it holds everything up to the switch and is no longer written. It will be removed ([plan](updates/2026-12-28-postgres-plan.md), phase 4).
 
-### dividends.db
-
-The website owns this database and brings it up to date when it opens it: the schema is a list of steps (`SCHEMA_STEPS` in `web/infrastructure/sqlite/dividendSchema.ts`), and the file's `PRAGMA user_version` counts the ones it has had. The missing ones run together in one transaction, so a failed upgrade leaves the file as it was. To change the schema, add a step at the end; never edit one that has run on the server. It's the site's only data, and the website has write access to nothing else. (Inside Past Discounts' website it was kept apart from that site's databases on purpose, so holdings could never reach Past Discounts' public data.) On the server it's `/var/lib/dividend-tracker/data/dividends.db`.
+Both hold the same tables:
 
 | Table | Holds |
 |---|---|
-| `accounts` | Each account's name. There's always at least one: a new file starts with "Individual Brokerage". A removed account's number is never used again |
+| `accounts` | Each account's name. There's always at least one: a new database starts with "Individual Brokerage". A removed account's number is never used again |
 | `holdings` | Account, ticker, shares (fractional allowed), average cost per share. A ticker is unique within an account; removing the account removes its holdings |
 | `prices` | Each ticker's last known close, its trading day, and `ok` or `not_found` |
 | `dividends` | Each ticker's dividends as Massive reports them: ex-dividend, pay and declaration dates, amount per share, frequency, type |
 | `refresh_runs` | Each fetch: when it started and finished, tickers fetched, tickers not found, error |
+
+### dividends.db
+
+The website owns this database and brings it up to date when it opens it: the schema is a list of steps (`SCHEMA_STEPS` in `web/infrastructure/sqlite/dividendSchema.ts`), and the file's `PRAGMA user_version` counts the ones it has had. The missing ones run together in one transaction, so a failed upgrade leaves the file as it was. To change the schema, add a step at the end; never edit one that has run on the server. (Inside Past Discounts' website it was kept apart from that site's databases on purpose, so holdings could never reach Past Discounts' public data.) On the server it's `/var/lib/dividend-tracker/data/dividends.db`.
 
 ## Files
 
@@ -177,6 +179,7 @@ The website owns this database and brings it up to date when it opens it: the sc
 | `web/database/address.mjs` | Checks a database address without ever repeating it: it can hold a password |
 | `web/database/copy-from-sqlite.mjs` | The one-time move: copies `dividends.db` into empty tables and compares every row |
 | `web/infrastructure/sqlite/SqliteDividendStore.ts`, `dividendSchema.ts` | `dividends.db`, read-write (WAL) |
+| `scripts/server-setup.sql`, `web-grants.sql`, `check-rights.sh` | The database and its three accounts, the website's rights, and the check that tries them |
 | `web/infrastructure/market/MassiveMarketData.ts` | The Massive client: the two calls, stepping back over holidays, retrying on a 429; the key goes in a header, never in a URL or an error message |
 | `web/app/api/refresh/route.ts`, `web/app/api/_lib/refresh.ts` | The refresh endpoint and its secret check (constant-time) |
 | `web/app/api/portfolio/route.ts`, `web/app/api/_lib/portfolio.ts` | `GET`: your accounts with a valid session, the sample's otherwise, each with rows, totals and chart points (`getPortfolio`), `private, no-store` |
@@ -201,27 +204,59 @@ The site shares one server with the other portfolio projects. The shared base (C
 | What | Where |
 |---|---|
 | Code | `/srv/dividend-tracker`, owned by `deploy` |
-| Website | `dividend-tracker-web.service`: `next start` on `127.0.0.1:3001`, as `dividends`, at most 512 MB. It can write `data/` and nothing else. In its log, "Failed with result" means a real crash (a normal stop exits with 143, which the unit counts as clean), and systemd starts it again after 5 seconds |
+| Website | `dividend-tracker-web.service`: `next start` on `127.0.0.1:3001`, as `dividends`, at most 512 MB. On disk it can write `data/` (until SQLite is removed) and nothing else. In its log, "Failed with result" means a real crash (a normal stop exits with 143, which the unit counts as clean), and systemd starts it again after 5 seconds |
 | Address | `deploy/dividend-tracker.caddy`, installed to `/etc/caddy/sites/`; answers 404 to `/api/refresh` from outside |
 | Daily fetch | `dividend-tracker-refresh.timer`, 7:00 AM Eastern, as a temporary account that has only the refresh secret |
-| Backup | `dividend-tracker-backup.timer`, 3:40 AM Eastern, as `dividends-backup`; the newest 7 are kept |
-| Data | `/var/lib/dividend-tracker/data/dividends.db`; backups in `/var/lib/dividend-tracker/backups/`, which the website can't open |
+| Backup | `dividend-tracker-backup.timer`, 3:40 AM Eastern, as `dividends-backup`; the newest 7 are kept. Each is a `pg_dump` file, read back before it counts. The same run still backs up the old `dividends.db`, 7 kept apart |
+| Data | Database `dividends` on the server's Postgres 18, which listens only on its local socket; backups in `/var/lib/dividend-tracker/backups/`, which the website can't open. The old `data/dividends.db` stays until SQLite is removed |
 | Settings | `/etc/dividend-tracker/`, readable by root only: `web.env` (the variables in [Run it](#run-it)), `refresh.env` (`DIVIDENDS_REFRESH_SECRET`, `HEALTHCHECK_REFRESH_URL`), `backup.env` (`HEALTHCHECK_BACKUP_URL`) |
+
+**Who may do what in Postgres.** Each account connects over the socket as the role of the same name, without a password (`scripts/server-setup.sql`, `web-grants.sql`):
+
+| Account | May |
+|---|---|
+| `dividends-owner` | Own and change the tables. Used only by `deploy.sh`, for the tests and migrations |
+| `dividends` (the website) | Read, and change rows: at most 10 connections, 5 seconds a query, read-only unless a transaction asks otherwise. It can't change, empty or drop a table |
+| `dividends-backup` | Read everything, change nothing |
+
+None of them can open another project's database, and no other project's account can open this one. `scripts/check-rights.sh` tries all of this on every deploy and stops it if something that should be refused works.
 
 The two `HEALTHCHECK_…` settings are optional healthchecks.io addresses, which email you when a job fails or doesn't run.
 
 | To | Run on the server |
 |---|---|
 | Set up, or apply a changed unit, setting or Caddy file | `sudo /srv/dividend-tracker/scripts/server-setup.sh` (safe to re-run; keeps your settings) |
-| Deploy GitHub's `main` | `/srv/dividend-tracker/scripts/deploy.sh` (tests and builds before it restarts the site) |
+| Deploy GitHub's `main` | `/srv/dividend-tracker/scripts/deploy.sh` (tests, builds, updates the tables and checks each account's rights before it restarts the site) |
+| Check each account's rights | `/srv/dividend-tracker/scripts/check-rights.sh` (keeps nothing it tries) |
+| Look at the data | `sudo -u dividends psql -h /run/postgresql dividends` (read-only unless you ask) |
 | Apply an edited `web.env` | `sudo systemctl restart dividend-tracker-web` |
 | Fetch prices now | `sudo systemctl start dividend-tracker-refresh` |
 | Back up now | `sudo systemctl start dividend-tracker-backup` |
 | Read a log | `journalctl -u dividend-tracker-web` (or `-refresh`, `-backup`) |
 
-**Before a deploy that adds a schema step**, back up now and check the log names a new file: older code can't save to an upgraded database, so going back means the old code and that backup. The upgrade runs on the first request after the restart, which is `deploy.sh`'s own check.
+**Before a deploy that adds a migration**, back up now and check the log names a new file: going back means the old code and that backup.
 
-**Restore a backup**, as root. The old files are moved aside together, because a leftover `-wal` file would be applied to the restored database:
+### Restore a backup
+
+As root. It goes into a new database first, and the old one is renamed, not dropped, so a bad backup costs nothing:
+
+```bash
+cd /srv/dividend-tracker
+systemctl stop dividend-tracker-web
+runuser -u postgres -- psql -d postgres -c 'ALTER DATABASE dividends RENAME TO dividends_before' \
+  -c 'REVOKE CONNECT ON DATABASE dividends_before FROM dividends, "dividends-backup"'
+scripts/server-setup.sh                                    # makes an empty dividends
+runuser -u dividends-owner -- pg_restore --exit-on-error --clean --if-exists -h /run/postgresql -d dividends \
+  < /var/lib/dividend-tracker/backups/dividends-<stamp>.dump
+runuser -u deploy -- scripts/check-rights.sh
+systemctl start dividend-tracker-web
+```
+
+Once the site looks right, drop `dividends_before`.
+
+### Going back to SQLite
+
+Only until it's removed. `dividends.db` holds everything up to 9:05 PM on 2026-12-28; **anything changed since would have to be typed in again.** Empty `DIVIDENDS_DATABASE_URL` in `web.env` and restart the website. To restore a SQLite backup, as root (the old files are moved aside together, because a leftover `-wal` file would be applied to the restored database):
 
 ```bash
 cd /var/lib/dividend-tracker
@@ -238,3 +273,4 @@ systemctl start dividend-tracker-web
 - **2026-12-25:** renamed the **Dividend Tracker** and moved to this repository, copied from `discount-tracker` at `ad034b2` rather than with its history, which mixes both projects. Pages moved from `/dividend-calculator/…` to `/…`, the API from `/api/dividend-calculator/…` to `/api/…`; the portfolio's header and Projects menu became one line back to the portfolio. Shared pieces were copied and trimmed to what this site uses: the money formats, `respondPrivate`, the settings, the design tokens and the architecture test.
 - **2026-12-26:** went live at https://dividends.carlcastillo.dev on its own port, account, database and backup. A one-time script (`scripts/move-from-past-discounts.sh`, in the history at `dc04f45`) stopped the old daily fetch and copied the settings and `dividends.db`: 1 holding, 7 prices, 39 dividends and 5 past fetches, the same counts as before. The old pages redirect here; Past Discounts' copy of the code is removed separately.
 - **2026-12-28:** accounts. Until then there was one list of holdings, a ticker could be in it only once, and the page had no tabs. The holdings already there move to the account "Individual Brokerage".
+- **2026-12-28, 9:06 PM Eastern:** the data moved from SQLite to Postgres, with the site down for about 2 seconds: 2 accounts, 10 holdings, 7 prices, 39 dividends and 8 fetches, every row compared ([plan and results](updates/2026-12-28-postgres-plan.md)).

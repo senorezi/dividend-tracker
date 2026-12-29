@@ -1,13 +1,13 @@
 # Plan: move the Dividend Tracker from SQLite to PostgreSQL
 
-Status (2026-12-28, phases 1 and 2 approved the same day, with a separate owner account):
+Status (2026-12-28, phases 1 to 3 approved the same day, with a separate owner account):
 
 | Phase | Status |
 |---|---|
-| 1 (the site waits for its database, and changes happen one at a time; still SQLite) | **Built and tested 2026-12-28.** On the local branch `postgres`. |
-| 2 (Postgres: tables, adapter, tests, the copy) | **Built and tested 2026-12-28.** On the local branch `postgres`. |
-| 3 (the server: setup, backup, switching over) | **Not started.** |
-| 4 (remove SQLite, a week after the switch) | **Not started.** |
+| 1 (the site waits for its database, and changes happen one at a time; still SQLite) | **Live since 2026-12-28.** |
+| 2 (Postgres: tables, adapter, tests, the copy) | **Live since 2026-12-28.** |
+| 3 (the server: setup, backup, switching over) | **Done 2026-12-28, 9:06 PM Eastern.** The live site runs on Postgres. Still to do: the owner's look at the page, signed in (step 7). |
+| 4 (remove SQLite, a week after the switch) | **Not started.** From 2027-01-04, and only when the owner says so. |
 
 Parts touched: this repository's data layer, tests, CI, scripts and server setup. Two sentences change in the portfolio, and one in Job Tracker. No change to the page, sign-in, the daily fetch's schedule or the address.
 
@@ -146,9 +146,27 @@ Built 2026-12-28.
 
 **Tests:** ShellCheck, and the scripts on a temporary Postgres on the PC with made-up holdings, including each right removed in turn, a failed backup and a restore.
 
+### Phase 3 results
+
+Done 2026-12-28, between 9:00 and 9:10 PM Eastern.
+
+- **The switch:** the site was down for about 2 seconds. Every row was equal: 2 accounts, 10 holdings, 7 prices, 39 dividends, 8 fetches. The rows were copied from the last SQLite backup, so that backup was proved good too.
+- **The rehearsal:** the same build on two spare ports, one on a Postgres copy and one on a SQLite copy, gave the same answer to all 19 requests, signed in and out, changes and refusals included. The sample was also the same as the live site's. Both copies were deleted.
+- **Afterwards, by hand:** a daily fetch (13 tickers, 72 dividends, none missing, no error), then a backup, restored into a throwaway database: every table identical.
+- **The scripts,** on a temporary Postgres on the PC with made-up holdings: `check-rights.sh` caught all 12 things broken on purpose (a right too many or too few, another project's database opened, Postgres stopped), and the restore steps in the manual were run as written, apart from the service commands. ShellCheck is clean in CI.
+- **Tests:** 270 in 33 files pass on the PC, in CI and on the server; the type check, lint and build are clean.
+- **The portfolio** says Postgres in all three places, live the same evening.
+
+**Different from the plan:**
+
+- The nightly backup still backs up `dividends.db` as well, so going back stays covered until phase 4.
+- The copy ran from the last SQLite backup instead of the live file, which `dividends-owner` can't open.
+
+**Not done:** the note in Job Tracker's ADR 0001 still says this site is on SQLite.
+
 ### Phase 4: remove SQLite
 
-At least a week after the switch, with 7 good fetches and backups, and only when you say so. Remove the SQLite adapter and its tests, the copy script, `DIVIDENDS_DB` and the website's write access to its data folder. **Deleting `dividends.db` and the SQLite backups needs a separate yes.** Past Discounts removes its SQLite from 2027-01-04, so both can be done together.
+At least a week after the switch, with 7 good fetches and backups, and only when you say so. Remove the SQLite adapter and its tests, the copy script, the second half of `backup-db.sh`, `DIVIDENDS_DB` and the website's write access to its data folder. **Deleting `dividends.db` and the SQLite backups needs a separate yes.** Past Discounts removes its SQLite from 2027-01-04, so both can be done together.
 
 ## Privacy
 

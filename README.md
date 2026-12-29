@@ -12,7 +12,7 @@ It's a portfolio project: a small Next.js site built with clean architecture, a 
 flowchart LR
     T["dividend-tracker-refresh.timer<br/>7:00 AM Eastern"] -->|"POST /api/refresh<br/>(server only)"| R["refresh use case"]
     R -->|"2 calls: dividends,<br/>grouped daily closes"| M["Massive API"]
-    R --> D[("dividends.db<br/>SQLite")]
+    R --> D[("dividends<br/>Postgres")]
     B["browser"] -->|"GET /api/portfolio"| P["portfolio use case"]
     P --> D
     B -->|"Sign in with Google<br/>(PKCE, signed cookie)"| G["Google"]
@@ -32,10 +32,11 @@ The reasoning behind each choice is in [the decision records](docs/adr/README.md
 | Folder | What |
 |---|---|
 | `web/core/` | The rules (next payouts, the page's math) and the use cases, with the ports they need |
-| `web/infrastructure/` | Postgres and SQLite, the Massive client, Google sign-in, cookie signing, settings |
+| `web/infrastructure/` | Postgres (and SQLite, until it's removed), the Massive client, Google sign-in, cookie signing, settings |
 | `web/app/` | The page, the sign-in page and the API routes |
+| `web/database/` | The tables, as numbered SQL files, and what applies them |
 | `web/composition.ts` | The one place that wires adapters to ports |
-| `deploy/`, `scripts/` | The server: systemd units, the Caddy site file, and the setup, deploy and backup scripts |
+| `deploy/`, `scripts/` | The server: systemd units, the Caddy site file, and the setup, deploy and backup scripts, with what each database account may do |
 | `docs/` | [The manual](docs/dividend-tracker.md), [decision records](docs/adr/README.md), [plans](docs/updates/) |
 
 ## Run the tests

@@ -1,6 +1,6 @@
 # 0004. A SQLite file the website owns
 
-Status: accepted, 2026-12-21
+Status: accepted, 2026-12-21; superseded by [0006](0006-postgres-for-the-portfolio-data.md), 2026-12-28
 
 ## Context
 
