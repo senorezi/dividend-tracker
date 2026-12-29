@@ -5,9 +5,9 @@ import { paramsOf } from "./params";
 import { respondPrivate } from "./respond";
 
 export type AccountsDeps = OwnerDeps & {
-  add: (owner: string, name: string) => Portfolio;
-  rename: (owner: string, id: number, name: string) => Portfolio;
-  remove: (owner: string, id: number) => Portfolio;
+  add: (owner: string, name: string) => Promise<Portfolio>;
+  rename: (owner: string, id: number, name: string) => Promise<Portfolio>;
+  remove: (owner: string, id: number) => Promise<Portfolio>;
 };
 
 /**

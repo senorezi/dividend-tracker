@@ -11,9 +11,9 @@ function deps() {
   return {
     auth: { owner: (token: string | null) => (token === "good" ? OWNER : null) },
     siteUrl: SITE,
-    add: vi.fn<(owner: string, name: string) => Portfolio>(() => portfolio),
-    rename: vi.fn<(owner: string, id: number, name: string) => Portfolio>(() => portfolio),
-    remove: vi.fn<(owner: string, id: number) => Portfolio>(() => portfolio),
+    add: vi.fn<(owner: string, name: string) => Promise<Portfolio>>(async () => portfolio),
+    rename: vi.fn<(owner: string, id: number, name: string) => Promise<Portfolio>>(async () => portfolio),
+    remove: vi.fn<(owner: string, id: number) => Promise<Portfolio>>(async () => portfolio),
   };
 }
 
@@ -75,7 +75,7 @@ describe("accountsResponse", () => {
     ]) {
       expect((await accountsResponse(bad, d)).status).toBe(400);
     }
-    d.add.mockImplementation(() => {
+    d.add.mockImplementation(async () => {
       throw new InvalidInputError("You can keep up to 5 accounts.");
     });
     const res = await accountsResponse(GOOD[0](), d);

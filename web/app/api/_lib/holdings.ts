@@ -5,8 +5,8 @@ import { paramsOf } from "./params";
 import { respondPrivate } from "./respond";
 
 export type HoldingsDeps = OwnerDeps & {
-  save: (owner: string, accountId: number, holding: Holding) => Portfolio;
-  remove: (owner: string, accountId: number, ticker: string) => Portfolio;
+  save: (owner: string, accountId: number, holding: Holding) => Promise<Portfolio>;
+  remove: (owner: string, accountId: number, ticker: string) => Promise<Portfolio>;
 };
 
 /**

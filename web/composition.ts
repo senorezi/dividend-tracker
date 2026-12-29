@@ -21,8 +21,7 @@ export function dividendServices(): DividendUseCases {
     const config = loadConfig();
     const store = new SqliteDividendStore(config.dividendsDb);
     dividends = makeDividendUseCases({
-      holdings: store,
-      market: store,
+      store,
       source: new MassiveMarketData({ apiKey: config.massiveApiKey }),
       clock: { now: () => new Date() },
       demo: DEMO_ACCOUNTS,

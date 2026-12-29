@@ -1,167 +1,29 @@
-// The Dividend Tracker's own database, dividends.db, on a temporary file.
+// What only the SQLite file does: creating its tables, and upgrading an older file. What
+// any store must do is in dividendStore.test.ts.
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { DividendRecord } from "@/core/domain/dividends";
 import { SqliteDividendStore } from "@/infrastructure/sqlite/SqliteDividendStore";
+import { div } from "../support/dividends";
 
 let dir: string;
-let file: string;
-let store: SqliteDividendStore;
 
 beforeEach(() => {
   dir = mkdtempSync(path.join(tmpdir(), "dividends-db-"));
-  file = path.join(dir, "dividends.db");
-  store = new SqliteDividendStore(file);
 });
 
-afterEach(() => {
+afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+it("opens an existing file again, with what was saved", async () => {
+  const file = path.join(dir, "dividends.db");
+  let store = new SqliteDividendStore(file);
+  await store.changing((db) => db.saveHolding(1, { ticker: "KO", shares: 10, avgCost: 58.4 }, "2026-12-21T12:00:00Z"));
   store.close();
-  rmSync(dir, { recursive: true, force: true });
-});
-
-function div(ticker: string, exDividendDate: string, cashAmount: number): DividendRecord {
-  return {
-    ticker,
-    exDividendDate,
-    payDate: "2027-01-15",
-    declarationDate: null,
-    cashAmount,
-    frequency: 4,
-    distributionType: "recurring",
-  };
-}
-
-describe("SqliteDividendStore", () => {
-  it("creates its tables on first open, and opens an existing file again", () => {
-    expect(store.accounts()).toEqual([{ id: 1, name: "Individual Brokerage" }]);
-    expect(store.holdings(1)).toEqual([]);
-    expect(store.lastRun()).toBeNull();
-    store.saveHolding(1, { ticker: "KO", shares: 10, avgCost: 58.4 }, "2026-12-21T12:00:00Z");
-    store.close();
-    store = new SqliteDividendStore(file);
-    expect(store.holdings(1)).toEqual([{ ticker: "KO", shares: 10, avgCost: 58.4 }]);
-  });
-
-  it("saves, updates and removes holdings, sorted by ticker", () => {
-    const at = "2026-12-21T12:00:00Z";
-    store.saveHolding(1, { ticker: "VZ", shares: 150, avgCost: 39.2 }, at);
-    store.saveHolding(1, { ticker: "KO", shares: 10, avgCost: 58.4 }, at);
-    store.saveHolding(1, { ticker: "KO", shares: 12.5, avgCost: 60 }, at);
-    expect(store.holdings(1)).toEqual([
-      { ticker: "KO", shares: 12.5, avgCost: 60 },
-      { ticker: "VZ", shares: 150, avgCost: 39.2 },
-    ]);
-    store.removeHolding(1, "VZ");
-    store.removeHolding(1, "NOPE");
-    expect(store.holdings(1).map((h) => h.ticker)).toEqual(["KO"]);
-  });
-
-  it("replaces a fetched ticker's dividends without touching others", () => {
-    const fetchedAt = "2026-12-20T12:00:00Z";
-    store.saveMarketData({
-      tickers: ["KO", "O"],
-      dividends: [div("KO", "2026-09-01", 0.51), div("KO", "2026-12-01", 0.53), div("O", "2026-12-31", 0.2745)],
-      closes: new Map([["KO", 92], ["O", 58]]),
-      asOf: "2026-12-17",
-      fetchedAt,
-    });
-    store.saveMarketData({
-      tickers: ["KO"],
-      dividends: [div("KO", "2026-12-01", 0.53)],
-      closes: new Map([["KO", 93.38]]),
-      asOf: "2026-12-18",
-      fetchedAt: "2026-12-21T12:00:00Z",
-    });
-    expect(store.dividends(["KO", "O"]).map((d) => [d.ticker, d.exDividendDate])).toEqual([
-      ["KO", "2026-12-01"],
-      ["O", "2026-12-31"],
-    ]);
-    expect(store.dividends(["O"])[0]).toEqual(div("O", "2026-12-31", 0.2745));
-    expect(store.prices(["KO", "O"])).toEqual([
-      { ticker: "KO", close: 93.38, asOf: "2026-12-18", status: "ok", fetchedAt: "2026-12-21T12:00:00Z" },
-      { ticker: "O", close: 58, asOf: "2026-12-17", status: "ok", fetchedAt },
-    ]);
-  });
-
-  it("marks a ticker without a close as not found, keeping its last known price", () => {
-    store.saveMarketData({ tickers: ["KO"], dividends: [], closes: new Map([["KO", 92]]), asOf: "2026-12-17", fetchedAt: "a" });
-    store.saveMarketData({ tickers: ["KO", "ZZZZQ"], dividends: [], closes: new Map(), asOf: "2026-12-18", fetchedAt: "b" });
-    expect(store.prices(["KO", "ZZZZQ"])).toEqual([
-      { ticker: "KO", close: 92, asOf: "2026-12-17", status: "not_found", fetchedAt: "b" },
-      { ticker: "ZZZZQ", close: null, asOf: null, status: "not_found", fetchedAt: "b" },
-    ]);
-  });
-
-  it("returns nothing for no tickers", () => {
-    expect(store.prices([])).toEqual([]);
-    expect(store.dividends([])).toEqual([]);
-  });
-
-  it("records runs: started, then finished with counts or an error", () => {
-    const id = store.startRun("2026-12-21T12:00:00Z");
-    expect(store.lastRun()).toEqual({
-      id,
-      startedAt: "2026-12-21T12:00:00Z",
-      finishedAt: null,
-      tickers: null,
-      notFound: [],
-      error: null,
-    });
-    store.finishRun(id, "2026-12-21T12:00:05Z", { tickers: 7, notFound: ["ZZZZQ"], error: null });
-    expect(store.lastRun()).toMatchObject({ finishedAt: "2026-12-21T12:00:05Z", tickers: 7, notFound: ["ZZZZQ"] });
-    const second = store.startRun("2026-12-22T12:00:00Z");
-    store.finishRun(second, "2026-12-22T12:00:01Z", { tickers: 7, notFound: [], error: "Massive answered 500" });
-    expect(store.lastRun()).toMatchObject({ id: second, error: "Massive answered 500" });
-  });
-});
-
-describe("accounts", () => {
-  const at = "2026-12-28T12:00:00Z";
-  const ko = { ticker: "KO", shares: 10, avgCost: 58.4 };
-
-  it("adds, renames and lists them in the order they were added", () => {
-    expect(store.addAccount("Roth IRA", at)).toBe(2);
-    expect(store.addAccount("401k", at)).toBe(3);
-    store.renameAccount(2, "Roth");
-    expect(store.accounts()).toEqual([
-      { id: 1, name: "Individual Brokerage" },
-      { id: 2, name: "Roth" },
-      { id: 3, name: "401k" },
-    ]);
-  });
-
-  it("keeps the same ticker apart in two accounts", () => {
-    store.addAccount("Roth IRA", at);
-    store.saveHolding(1, ko, at);
-    store.saveHolding(2, { ...ko, shares: 3 }, at);
-    store.saveHolding(2, { ...ko, shares: 4 }, at);
-    expect(store.holdings(1)).toEqual([ko]);
-    expect(store.holdings(2)).toEqual([{ ...ko, shares: 4 }]);
-    store.removeHolding(2, "KO");
-    expect(store.holdings(1)).toEqual([ko]);
-    expect(store.holdings(2)).toEqual([]);
-  });
-
-  it("removes an account with its holdings only, and never reuses its id", () => {
-    store.addAccount("Roth IRA", at);
-    store.saveHolding(1, ko, at);
-    store.saveHolding(2, ko, at);
-    store.removeAccount(2);
-    expect(store.accounts()).toHaveLength(1);
-    expect(store.holdings(1)).toEqual([ko]);
-    expect(store.holdings(2)).toEqual([]);
-    expect(store.addAccount("Roth IRA", at)).toBe(3);
-    expect(store.holdings(3)).toEqual([]);
-  });
-
-  it("refuses two accounts with one name, and a holding in an account that isn't there", () => {
-    store.addAccount("Roth IRA", at);
-    expect(() => store.addAccount("roth ira", at)).toThrow();
-    expect(() => store.saveHolding(9, ko, at)).toThrow();
-  });
+  store = new SqliteDividendStore(file);
+  expect((await store.reading((db) => db.accounts()))[0].holdings).toEqual([{ ticker: "KO", shares: 10, avgCost: 58.4 }]);
+  store.close();
 });
 
 describe("a database from before accounts (until 2026-12-28)", () => {
@@ -195,32 +57,41 @@ describe("a database from before accounts (until 2026-12-28)", () => {
     raw((db) => db.exec(OLD));
   });
 
-  it("moves every holding into Individual Brokerage and keeps everything else", () => {
+  it("moves every holding into Individual Brokerage and keeps everything else", async () => {
     const upgraded = new SqliteDividendStore(old);
-    expect(upgraded.accounts()).toEqual([{ id: 1, name: "Individual Brokerage" }]);
-    expect(upgraded.holdings(1)).toEqual([
-      { ticker: "KO", shares: 12.345678, avgCost: 58.4 },
-      { ticker: "VZ", shares: 150, avgCost: 39.2 },
-    ]);
-    expect(upgraded.prices(["KO"])[0].close).toBe(93.38);
-    expect(upgraded.dividends(["KO"])).toEqual([div("KO", "2026-12-01", 0.53)]);
-    expect(upgraded.lastRun()?.id).toBe(7);
+    await upgraded.reading(async (db) => {
+      expect(await db.accounts()).toEqual([
+        {
+          id: 1,
+          name: "Individual Brokerage",
+          holdings: [
+            { ticker: "KO", shares: 12.345678, avgCost: 58.4 },
+            { ticker: "VZ", shares: 150, avgCost: 39.2 },
+          ],
+        },
+      ]);
+      expect((await db.prices(["KO"]))[0].close).toBe(93.38);
+      expect(await db.dividends(["KO"])).toEqual([div("KO", "2026-12-01", 0.53)]);
+      expect((await db.lastRun())?.id).toBe(7);
+    });
     upgraded.close();
     expect(raw((db) => db.prepare("SELECT updated_at AS at FROM holdings WHERE ticker = 'KO'").get()?.at)).toBe("2026-12-22T12:00:00Z");
   });
 
-  it("upgrades once: opening it again changes nothing", () => {
+  it("upgrades once: opening it again changes nothing", async () => {
     let upgraded = new SqliteDividendStore(old);
-    upgraded.renameAccount(1, "Joint");
-    upgraded.addAccount("Roth IRA", "2026-12-28T12:00:00Z");
+    await upgraded.changing(async (db) => {
+      await db.renameAccount(1, "Joint");
+      await db.addAccount("Roth IRA", "2026-12-28T12:00:00Z");
+    });
     upgraded.close();
     upgraded = new SqliteDividendStore(old);
-    expect(upgraded.accounts().map((a) => a.name)).toEqual(["Joint", "Roth IRA"]);
-    expect(upgraded.holdings(1)).toHaveLength(2);
+    const accounts = await upgraded.reading((db) => db.accounts());
+    expect(accounts.map((a) => [a.name, a.holdings.length])).toEqual([["Joint", 2], ["Roth IRA", 0]]);
     upgraded.close();
   });
 
-  it("is left as it was when the upgrade fails", () => {
+  it("is left as it was when the upgrade fails", async () => {
     raw((db) => db.exec("CREATE VIEW holdings_new AS SELECT 1 AS x")); // in the upgrade's way
     expect(() => new SqliteDividendStore(old)).toThrow();
     raw((db) => {

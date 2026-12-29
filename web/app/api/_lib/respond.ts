@@ -9,16 +9,16 @@ export const PRIVATE_CACHE_CONTROL = "private, no-store";
 const headers = { "Cache-Control": PRIVATE_CACHE_CONTROL };
 
 /**
- * Runs a route's work and turns the result into a response, every one "private, no-store":
+ * Waits for a route's work and turns the result into a response, every one "private, no-store":
  * - success: 200 JSON
  * - bad input (ZodError, or a use case's InvalidInputError): 400 with what to fix
  * - Next.js's own signals (such as "this route can't be prerendered"): rethrown for Next.js to handle
  * - anything else: 500 with a generic message; the details go to the server log only,
  *   because error messages can include file paths and SQL.
  */
-export function respondPrivate(work: () => unknown): Response {
+export async function respondPrivate(work: () => unknown): Promise<Response> {
   try {
-    return Response.json(work(), { headers });
+    return Response.json(await work(), { headers });
   } catch (err) {
     unstable_rethrow(err);
     if (err instanceof ZodError) {

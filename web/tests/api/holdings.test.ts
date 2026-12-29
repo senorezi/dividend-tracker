@@ -10,8 +10,8 @@ function deps(signedIn = true) {
   return {
     auth: { owner: (token: string | null) => (signedIn && token === "good" ? "owner@example.com" : null) },
     siteUrl: SITE,
-    save: vi.fn<(owner: string, accountId: number, h: Holding) => Portfolio>(() => portfolio),
-    remove: vi.fn<(owner: string, accountId: number, ticker: string) => Portfolio>(() => portfolio),
+    save: vi.fn<(owner: string, accountId: number, h: Holding) => Promise<Portfolio>>(async () => portfolio),
+    remove: vi.fn<(owner: string, accountId: number, ticker: string) => Promise<Portfolio>>(async () => portfolio),
   };
 }
 
@@ -87,7 +87,7 @@ describe("holdingsResponse", () => {
 
   it("answers 400 with the use case's message when the list is full", async () => {
     const d = deps();
-    d.save.mockImplementation(() => {
+    d.save.mockImplementation(async () => {
       throw new InvalidInputError("You can keep up to 50 holdings.");
     });
     const res = await holdingsResponse(request("PUT", { body }), d);

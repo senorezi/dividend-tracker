@@ -8,11 +8,11 @@ import { respondPrivate } from "./respond";
  * sample for anyone else (no cookie, a bad or expired one, or sign-in not configured).
  * Always "private, no-store".
  */
-export function portfolioResponse(
+export async function portfolioResponse(
   cookieHeader: string | null,
   auth: Pick<Auth, "owner"> | null,
-  getPortfolio: (owner: string | null) => Portfolio,
-): Response {
+  getPortfolio: (owner: string | null) => Promise<Portfolio>,
+): Promise<Response> {
   const owner = auth?.owner(readCookie(cookieHeader, SESSION_COOKIE)) ?? null;
   return respondPrivate(() => getPortfolio(owner));
 }
