@@ -306,17 +306,16 @@
   outline-offset: 1px;
 }
 
-/* The bars, and the chosen month's payments beside them */
+/* The total and the bars stay put; the quarter's payments beside them scroll on their own */
 .upcoming {
   display: grid;
   grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
   gap: 20px 32px;
-  margin: 16px 0 8px;
 }
 
 .columns {
   position: relative;
-  align-self: start;
+  margin: 16px 0 8px;
   --plot: 208px;
   --value-line: 20px;
 }
@@ -448,12 +447,49 @@
   outline-offset: -2px;
 }
 
+/* As tall as the chart's side, whatever it holds */
+.paymentsSide {
+  position: relative;
+  margin-bottom: 8px;
+}
+
+.paymentsScroll {
+  position: absolute;
+  inset: 0 -12px 0 0;
+  padding-right: 12px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--text-secondary) transparent;
+}
+
+.paymentsScroll:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+  border-radius: 4px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .paymentsScroll {
+    scroll-behavior: smooth;
+  }
+}
+
+.monthPayments:not(:last-child) {
+  padding-bottom: 12px;
+}
+
+/* Stays in view while its payments scroll under it */
 .monthHead {
+  position: sticky;
+  top: 0;
+  z-index: 1;
   display: flex;
   justify-content: space-between;
   gap: 12px;
   margin: 0;
-  padding-bottom: 8px;
+  padding: 2px 0 8px;
+  background: var(--surface-1);
   border-bottom: 1px solid var(--gridline);
   font-size: 14px;
   font-weight: 600;
@@ -461,7 +497,8 @@
 }
 
 .noPayments {
-  margin: 12px 0 0;
+  margin: 0;
+  padding: 10px 0;
   color: var(--text-secondary);
   font-size: 13px;
 }
@@ -472,13 +509,13 @@
   list-style: none;
 }
 
-/* Two lines: the ticker and the amount, then the math and whether it's announced */
+/* The day, the ticker, whether it's announced, the amount */
 .payments li {
   display: grid;
-  grid-template-columns: 32px minmax(0, 1fr) auto;
+  grid-template-columns: 32px minmax(0, 1fr) auto minmax(72px, auto);
   align-items: center;
-  gap: 2px 12px;
-  padding: 8px 0;
+  gap: 0 12px;
+  padding: 4px 0;
   border-bottom: 1px solid var(--gridline);
   font-size: 14px;
   font-variant-numeric: tabular-nums;
@@ -490,9 +527,8 @@
 
 .payDay {
   display: grid;
-  grid-row: span 2;
   place-items: center;
-  height: 32px;
+  height: 28px;
   background: var(--hover);
   border-radius: 8px;
   font-weight: 600;
@@ -503,8 +539,7 @@
   font-weight: 600;
 }
 
-.payAmount,
-.payNote:last-child {
+.payAmount {
   text-align: right;
 }
 
@@ -520,6 +555,13 @@
 
   .columns {
     --plot: 180px;
+  }
+
+  .paymentsScroll {
+    position: relative;
+    inset: auto;
+    max-height: 360px;
+    margin-right: -12px;
   }
 }
 

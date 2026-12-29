@@ -7,6 +7,7 @@ Status (2026-12-28):
 | 1 (better estimated dates) | **Live since 2026-12-28** (`e20b5c1`). See [the results](#phase-1-results). |
 | 2 (four quarters of payments in the API) | **Live since 2026-12-28** (`e20b5c1`). See [the results](#phases-2-and-3-results). |
 | 3 (the new chart, its list and the animation) | **Live since 2026-12-28** (`e20b5c1`). See [the results](#phases-2-and-3-results). |
+| 4 (every payment of the quarter at once) | **Built 2026-12-28**. See [the results](#phase-4-every-payment-of-the-quarter-at-once). |
 
 Part touched: the website only. No change to the database, the daily fetch, sign-in, the server or the other three sites. Phases 2 and 3 are deployed together.
 
@@ -162,6 +163,23 @@ Built 2026-12-28. In the sample (All accounts), the four quarters of 2027 come t
 - **Also fixed:** on a phone the whole page scrolled sideways (742px wide at 360px), before this change too. The Holdings table's hidden notes for screen readers stuck out of it; the table's frame now holds them, and only the table scrolls.
 - **On the live site:** the same numbers; the bars rise on opening the page and for another quarter or account, not for a month; no sideways scroll at 360px; no page errors.
 - **Not checked:** Firefox, Safari, and the owner's own data.
+
+### Phase 4: every payment of the quarter at once
+
+Asked for by the owner on 2026-12-28, after seeing phase 3 live, and built the same day.
+
+| | Phase 3 | Now |
+|---|---|---|
+| The list | The selected month's payments | All three months', under a heading each, scrolling on its own beside the bars |
+| Clicking a month | Shows its payments | Brings them to the top of the list. Nothing is selected at the start |
+| A payment's math, "$0.2745 × 200 shares" | Under the ticker | Gone, so each payment is one line |
+| The line under the total: the months, and how much is announced | There | Gone. Screen readers still hear which months the total is for |
+
+- **The list is as tall as the total, the key and the bars together,** so the card's height doesn't depend on how many payments there are. On a phone it goes under the bars, at most 360px tall.
+- **Month headings stick** to the top of the list while their payments scroll by.
+- **Clicking a month moves only the list,** never the page. It glides there, or jumps with reduced motion.
+- **Removed with their tests:** `openMonth`, `quarterNote`, `payoutMath` and `formatPerShare`, which nothing uses any more. 303 tests in 34 files pass; the type check and lint are clean.
+- **Checked** in headless Chrome with the sample's data, as in phase 3: 1440px and 360px, light and dark, 50 holdings (70 payments in a quarter), an account with none, and the middle of a quarter.
 
 ## Design
 

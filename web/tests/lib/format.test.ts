@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatDayIn, formatMoney, formatMonth, formatPerShare, formatShares, formatSignedMoney, formatSignedPercent, shortMonth } from "@/lib/format";
+import { formatDayIn, formatMoney, formatMonth, formatShares, formatSignedMoney, formatSignedPercent, shortMonth } from "@/lib/format";
 
 describe("months", () => {
   it("writes a month in full with its year, or in three letters", () => {
@@ -30,12 +30,6 @@ describe("money formats", () => {
     expect(formatSignedPercent(-2)).toBe("−2.0%");
     expect(formatSignedPercent(0.01)).toBe("0.0%");
     expect(formatSignedPercent(1234.5)).toBe("+1,234.5%");
-  });
-
-  it("writes a dividend per share with up to 4 decimals", () => {
-    expect(formatPerShare(0.2745)).toBe("$0.2745");
-    expect(formatPerShare(0.53)).toBe("$0.53");
-    expect(formatPerShare(1.5)).toBe("$1.50");
   });
 
   it("writes shares as typed, up to 6 decimals", () => {

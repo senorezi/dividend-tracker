@@ -1,5 +1,5 @@
 // The chart's choices and words, away from React so they can be tested: its quarters,
-// which quarter and month are open, and what a bar says.
+// which one is open, and what a bar says.
 
 import type { PayoutMonth } from "@/core/domain/dividends";
 import { formatMoney, formatMonth, formatWholeMoney } from "@/lib/format";
@@ -39,12 +39,6 @@ export function isOver({ month }: PayoutMonth, today: string): boolean {
   return month < today.slice(0, 7);
 }
 
-/** The month chosen, while it's in this quarter; otherwise the first with a payment, or the first still to come. */
-export function openMonth(quarter: Quarter, chosen: string | null, today: string): PayoutMonth {
-  const ahead = quarter.months.filter((m) => !isOver(m, today));
-  return ahead.find((m) => m.month === chosen) ?? ahead.find((m) => m.total > 0) ?? ahead[0] ?? quarter.months[2];
-}
-
 /** The amount on a bar, in whole dollars; with cents when even the tallest bar is under $10. */
 export function barLabel(total: number, tallest: number): string {
   if (total === 0) return "$0";
@@ -64,17 +58,4 @@ export function columnName(m: PayoutMonth, today: string): string {
         ? "estimated"
         : `${formatMoney(m.announced)} announced and ${formatMoney(m.estimated)} estimated`;
   return `${name}: ${formatMoney(m.total)}, ${kinds}`;
-}
-
-/** The line under the quarter's total: which months it counts, and how much is announced. */
-export function quarterNote(quarter: Quarter, today: string): string {
-  const [first, , last] = quarter.months;
-  const running = first.month <= today.slice(0, 7) && today.slice(0, 7) <= last.month;
-  const range = running ? `From today to the end of ${formatMonth(last.month)}` : quarter.name;
-  const announced = quarter.months.reduce((sum, m) => sum + m.announced, 0);
-  const estimated = quarter.months.reduce((sum, m) => sum + m.estimated, 0);
-  if (announced === 0 && estimated === 0) return `${range}. No dividends expected.`;
-  if (estimated === 0) return `${range}, all of it announced.`;
-  if (announced === 0) return `${range}. Not announced yet: it repeats each holding's last payment.`;
-  return `${range}. ${formatMoney(announced)} is announced; the rest repeats each holding's last payment.`;
 }

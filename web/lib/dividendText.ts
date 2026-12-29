@@ -1,9 +1,9 @@
 // The Dividend Tracker's words, written from the data: the status line, the next
-// payout and price cells, where an estimate comes from, and a payment's math.
+// payout and price cells, and where an estimate comes from.
 
-import type { NextPayout, Payment, Portfolio, PortfolioRow } from "@/core/domain/dividends";
+import type { NextPayout, Portfolio, PortfolioRow } from "@/core/domain/dividends";
 import { addDays } from "@/core/domain/dates";
-import { formatDayIn, formatMoney, formatPerShare, formatShares } from "@/lib/format";
+import { formatDayIn, formatMoney } from "@/lib/format";
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 /** Prices older than this many days mean the daily updates stopped (a long weekend is 4). */
@@ -80,11 +80,6 @@ export function priceCell(row: PortfolioRow, today: string): { text: string; not
     };
   }
   return { text: formatMoney(row.price), note: null };
-}
-
-/** "$0.2745 × 200 shares". */
-export function payoutMath({ perShare, shares }: Pick<Payment, "perShare" | "shares">): string {
-  return `${formatPerShare(perShare)} × ${formatShares(shares)} ${shares === 1 ? "share" : "shares"}`;
 }
 
 const SIGN_IN_ERRORS: Record<string, string> = {

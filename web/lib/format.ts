@@ -29,16 +29,6 @@ export function formatSignedPercent(value: number): string {
   return tenths > 0 ? `+${text}%` : tenths < 0 ? `${MINUS}${text}%` : `${text}%`;
 }
 
-/** "$0.2745", "$0.53": a dividend per share, 2 to 4 decimals. */
-export function formatPerShare(value: number): string {
-  return value.toLocaleString("en-US", {
-    style: "currency",
-    currency: "USD",
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 4,
-  });
-}
-
 /** "120", "1,500", "12.5": shares as typed, up to 6 decimals. */
 export function formatShares(value: number): string {
   return value.toLocaleString("en-US", { maximumFractionDigits: 6 });

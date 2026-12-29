@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PayoutMonth } from "@/core/domain/dividends";
-import { barLabel, columnName, isOver, openMonth, openQuarter, quarterNote, quarters } from "@/lib/payoutMonths";
+import { barLabel, columnName, isOver, openQuarter, quarters } from "@/lib/payoutMonths";
 
 const TODAY = "2026-12-28";
 
@@ -47,24 +47,6 @@ describe("openQuarter", () => {
   });
 });
 
-describe("openMonth", () => {
-  const q1 = (amounts: Record<string, [number, number]>) => quarters(year("2027-01", amounts, 0))[0];
-
-  it("is the one chosen while its quarter is open", () => {
-    expect(openMonth(q1({ "2027-01": [5, 0] }), "2027-03", TODAY).month).toBe("2027-03");
-    expect(openMonth(q1({ "2027-01": [5, 0] }), "2027-04", TODAY).month).toBe("2027-01");
-  });
-
-  it("is otherwise the first with a payment", () => {
-    expect(openMonth(q1({ "2027-02": [0, 5] }), null, TODAY).month).toBe("2027-02");
-  });
-
-  it("is the first that isn't over when none has a payment", () => {
-    expect(openMonth(q1({}), null, "2027-02-10").month).toBe("2027-02");
-    expect(openMonth(q1({}), "2027-01", "2027-02-10").month).toBe("2027-02");
-  });
-});
-
 describe("isOver", () => {
   it("is true for months before this one", () => {
     expect(isOver(month("2027-01"), "2027-02-01")).toBe(true);
@@ -98,25 +80,5 @@ describe("columnName", () => {
     expect(columnName(month("2027-04", 0, 5), TODAY)).toBe("April 2027: $5.00, estimated");
     expect(columnName(month("2027-05"), TODAY)).toBe("May 2027: nothing expected");
     expect(columnName(month("2027-01"), "2027-02-10")).toBe("January 2027: over");
-  });
-});
-
-describe("quarterNote", () => {
-  const note = (amounts: Record<string, [number, number]>, today = TODAY) =>
-    quarterNote(quarters(year("2027-01", amounts, 0))[0], today);
-
-  it("says the months and how much is announced", () => {
-    expect(note({ "2027-01": [78.23, 0], "2027-02": [0, 50] })).toBe(
-      "January to March 2027. $78.23 is announced; the rest repeats each holding's last payment.",
-    );
-    expect(note({ "2027-01": [78.23, 0] })).toBe("January to March 2027, all of it announced.");
-    expect(note({ "2027-02": [0, 50] })).toBe(
-      "January to March 2027. Not announced yet: it repeats each holding's last payment.",
-    );
-    expect(note({})).toBe("January to March 2027. No dividends expected.");
-  });
-
-  it("says it starts today in the quarter we're in", () => {
-    expect(note({ "2027-02": [50, 0] }, "2027-02-10")).toBe("From today to the end of March 2027, all of it announced.");
   });
 });

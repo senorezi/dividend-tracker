@@ -4,7 +4,6 @@ import {
   estimateBasis,
   marketDay,
   nextPayoutCell,
-  payoutMath,
   priceCell,
   signInError,
   statusLine,
@@ -164,13 +163,6 @@ describe("estimateBasis", () => {
     expect(estimateBasis("2026-12-15", "2025-12-29", TODAY)).toBe(
       "a year after the Dec 29, 2025 payment, with the Dec 15 payment's amount",
     );
-  });
-});
-
-describe("payoutMath", () => {
-  it("shows what's multiplied", () => {
-    expect(payoutMath({ perShare: 0.2745, shares: 200 })).toBe("$0.2745 × 200 shares");
-    expect(payoutMath({ perShare: 0.53, shares: 1 })).toBe("$0.53 × 1 share");
   });
 });
 
