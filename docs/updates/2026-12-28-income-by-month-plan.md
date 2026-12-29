@@ -4,9 +4,9 @@ Status (2026-12-28):
 
 | Phase | Status |
 |---|---|
-| 1 (better estimated dates) | **Built 2026-12-28**. See [the results](#phase-1-results). |
-| 2 (four quarters of payments in the API) | **Built 2026-12-28**. See [the results](#phases-2-and-3-results). |
-| 3 (the new chart, its list and the animation) | **Built 2026-12-28**. See [the results](#phases-2-and-3-results). |
+| 1 (better estimated dates) | **Live since 2026-12-28** (`e20b5c1`). See [the results](#phase-1-results). |
+| 2 (four quarters of payments in the API) | **Live since 2026-12-28** (`e20b5c1`). See [the results](#phases-2-and-3-results). |
+| 3 (the new chart, its list and the animation) | **Live since 2026-12-28** (`e20b5c1`). See [the results](#phases-2-and-3-results). |
 
 Part touched: the website only. No change to the database, the daily fetch, sign-in, the server or the other three sites. Phases 2 and 3 are deployed together.
 
@@ -160,6 +160,7 @@ Built 2026-12-28. In the sample (All accounts), the four quarters of 2027 come t
 - **Impeccable:** the detector found nothing. `audit` and `polish` were a short check of names for screen readers, both color modes and the phone layout.
 - **Different from the plan:** `PayoutPoint` became `Payment`, without the dates only the old tooltip showed. The ex-dividend and announcement dates are still in the table, on hovering over a date. More than a year ahead, an estimate repeats the year before it.
 - **Also fixed:** on a phone the whole page scrolled sideways (742px wide at 360px), before this change too. The Holdings table's hidden notes for screen readers stuck out of it; the table's frame now holds them, and only the table scrolls.
+- **On the live site:** the same numbers; the bars rise on opening the page and for another quarter or account, not for a month; no sideways scroll at 360px; no page errors.
 - **Not checked:** Firefox, Safari, and the owner's own data.
 
 ## Design
