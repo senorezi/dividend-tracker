@@ -3,10 +3,10 @@
 # /srv/dividend-tracker. Run as root:
 #   sudo /srv/dividend-tracker/scripts/server-setup.sh
 #
-# Installs the accounts, folders, settings files, systemd units and Caddy site file.
-# The server's shared base (Caddy's main config, firewall, swap) comes first:
-# server/setup.sh in the carl-castillo-portfolio repository. The website starts with
-# the first scripts/deploy.sh.
+# Installs the accounts, the empty database, folders, settings files, systemd units and
+# Caddy site file. The server's shared base (Caddy's main config, firewall, swap, Postgres)
+# comes first: server/setup.sh in the carl-castillo-portfolio repository. The tables come
+# with the first scripts/deploy.sh, which also starts the website.
 set -euo pipefail
 repo=/srv/dividend-tracker
 data=/var/lib/dividend-tracker
@@ -21,12 +21,20 @@ if [ ! -e /etc/caddy/certs/portfolio-origin-key.pem ]; then
   exit 1
 fi
 
-# Accounts without a home or a shell: the website's, and the backup's, which can read
-# the website's database through its group.
-id dividends >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin --user-group dividends
-id dividends-backup >/dev/null 2>&1 ||
-  useradd --system --no-create-home --shell /usr/sbin/nologin --user-group dividends-backup
+# Postgres comes with the shared base, because three projects use it.
+if ! command -v pg_lsclusters >/dev/null || ! (cd / && runuser -u postgres -- psql --no-psqlrc --quiet --command='SELECT 1' >/dev/null); then
+  echo "Postgres isn't installed or isn't running: run the shared base's setup first" >&2
+  exit 1
+fi
+
+# Accounts without a home or a shell: the website's, the backup's, and the owner of the
+# tables, which only deploy.sh uses. Postgres lets each in as the role of the same name.
+for account in dividends dividends-backup dividends-owner; do
+  id "$account" >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin --user-group "$account"
+done
+# The backup reads dividends.db through its group, until SQLite is removed.
 usermod -aG dividends dividends-backup
+(cd / && runuser -u postgres -- psql --no-psqlrc --quiet --set=ON_ERROR_STOP=1) <"$repo/scripts/server-setup.sql"
 
 # Folders. The data folder keeps its group on new files (setgid); the website can't
 # open the backups.
@@ -46,6 +54,11 @@ for file in web.env refresh.env backup.env; do
 done
 # The website: its database, the Massive key, sign-in with Google (you fill in the empty
 # ones), and the key that signs the session cookie (replacing it signs you out).
+# A server that already has a dividends.db stays on it until its rows are copied and the
+# address is filled in by hand (docs/updates/2026-12-28-postgres-plan.md, phase 3).
+address='postgresql:///dividends?host=/run/postgresql&user=dividends'
+[ ! -e "$data/data/dividends.db" ] || address=
+setting web.env DIVIDENDS_DATABASE_URL "$address"
 setting web.env DIVIDENDS_DB "$data/data/dividends.db"
 setting web.env SITE_URL https://dividends.carlcastillo.dev
 for name in MASSIVE_API_KEY GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET AUTH_ALLOWED_EMAIL; do

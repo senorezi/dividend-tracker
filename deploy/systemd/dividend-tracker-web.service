@@ -1,8 +1,8 @@
 # The website: `next start` on 127.0.0.1:3001, behind Caddy.
-# Runs as `dividends`, which can write its own database and nothing else.
+# Runs as `dividends`, which can change rows in its own database (scripts/web-grants.sql).
 [Unit]
 Description=Dividend Tracker website (Next.js)
-After=network.target
+After=network.target postgresql.service
 
 [Service]
 Type=simple
@@ -20,8 +20,8 @@ RestartSec=5
 SuccessExitStatus=143
 MemoryMax=512M
 
-# Database files are group-writable, so the nightly backup (its own account, in this
-# group) can read a database in WAL mode. Other accounts can't open them.
+# dividends.db, until it's removed: its files are group-writable, so the nightly backup (its
+# own account, in this group) can read it in WAL mode. Other accounts can't open them.
 UMask=0007
 
 # Sandboxing: the whole file system is read-only except the data folder.

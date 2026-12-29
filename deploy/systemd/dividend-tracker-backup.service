@@ -1,7 +1,8 @@
-# Nightly backup of dividends.db: scripts/backup-db.sh.
+# Nightly backup of the database: scripts/backup-db.sh.
 # Runs under its own account, so the website can't change or delete its backups.
 [Unit]
 Description=Dividend Tracker: back up the database
+After=postgresql.service
 
 [Service]
 Type=oneshot
@@ -16,8 +17,8 @@ UMask=0007
 ExecStopPost=/srv/dividend-tracker/scripts/healthcheck-ping.sh HEALTHCHECK_BACKUP_URL
 
 ProtectSystem=strict
-# The data folder is writable only because SQLite may need to write dividends.db's
-# -shm file to read it (WAL mode); the script opens it read-only.
+# The data folder is here only until dividends.db is removed: SQLite may need to write its
+# -shm file to read it (WAL mode). The script opens it read-only.
 ReadWritePaths=/var/lib/dividend-tracker/backups /var/lib/dividend-tracker/data
 ProtectHome=true
 PrivateTmp=true

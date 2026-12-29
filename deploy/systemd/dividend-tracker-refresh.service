@@ -1,5 +1,5 @@
 # The daily fetch: asks the website to get the previous trading day's closes and the
-# dividends from Massive (2 API calls) into dividends.db.
+# dividends from Massive (2 API calls) into the database.
 # By hand: sudo systemctl start dividend-tracker-refresh
 # Output:  journalctl -u dividend-tracker-refresh (the run's summary, as JSON)
 [Unit]
