@@ -7,7 +7,7 @@ Status (2026-12-28):
 | 1 (better estimated dates) | **Live since 2026-12-28** (`e20b5c1`). See [the results](#phase-1-results). |
 | 2 (four quarters of payments in the API) | **Live since 2026-12-28** (`e20b5c1`). See [the results](#phases-2-and-3-results). |
 | 3 (the new chart, its list and the animation) | **Live since 2026-12-28** (`e20b5c1`). See [the results](#phases-2-and-3-results). |
-| 4 (every payment of the quarter at once) | **Built 2026-12-28**. See [the results](#phase-4-every-payment-of-the-quarter-at-once). |
+| 4 (every payment of the quarter at once) | **Live since 2026-12-28** (`41ee414`). See [the results](#phase-4-every-payment-of-the-quarter-at-once). |
 
 Part touched: the website only. No change to the database, the daily fetch, sign-in, the server or the other three sites. Phases 2 and 3 are deployed together.
 
