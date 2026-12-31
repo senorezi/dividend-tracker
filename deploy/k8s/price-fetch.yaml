@@ -1,0 +1,57 @@
+# "Every day at 7:00 AM Eastern, start this once."
+# By hand: kubectl create job --namespace dividend-tracker --from=cronjob/price-fetch by-hand
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: price-fetch
+spec:
+  schedule: "0 7 * * *"
+  timeZone: America/New_York # follows daylight saving
+  startingDeadlineSeconds: 43200 # missed while the server was off: still runs, up to 12 hours late
+  concurrencyPolicy: Forbid # never two at once
+  jobTemplate:
+    spec:
+      backoffLimit: 0 # tried once, because each fetch uses Massive's limited calls
+      activeDeadlineSeconds: 1800
+      template:
+        metadata:
+          labels:
+            app: price-fetch
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false # it never talks to Kubernetes
+          securityContext:
+            runAsNonRoot: true
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: price-fetch
+              image: ghcr.io/senorezi/dividend-tracker-web
+              command: ["node", "jobs/fetch-prices.mjs"]
+              env: # of the secrets it gets only these two, and it can't reach the database
+                - name: WEBSITE
+                  value: http://website:3000 # the Service in website.yaml
+                - name: DIVIDENDS_REFRESH_SECRET
+                  valueFrom:
+                    secretKeyRef:
+                      name: website-settings
+                      key: DIVIDENDS_REFRESH_SECRET
+                - name: HEALTHCHECK_REFRESH_URL
+                  valueFrom:
+                    secretKeyRef:
+                      name: website-settings
+                      key: HEALTHCHECK_REFRESH_URL
+                      optional: true
+              securityContext:
+                runAsUser: 3011
+                runAsGroup: 3011
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 64Mi
+                limits:
+                  memory: 128Mi
