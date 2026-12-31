@@ -1,0 +1,19 @@
+# What `docker build` must not see. The image is public, so settings, keys and holdings come first.
+**/.env*
+**/*.pem
+**/*.db
+**/*.db-wal
+**/*.db-shm
+
+# Made again inside the image
+node_modules
+.next
+next-env.d.ts
+*.tsbuildinfo
+
+# Not needed to build or run the site
+tests
+database/copy-from-sqlite.mjs
+*.md
+Dockerfile
+.dockerignore
