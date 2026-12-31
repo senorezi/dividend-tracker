@@ -1,5 +1,5 @@
 # The website as an image. Built by .github/workflows/cd.yml; nothing deploys it yet.
-# By hand, from the project folder: docker build --tag dividend-tracker-web web
+# By hand, from the project folder: docker build --tag dividend-tracker-web --build-context scripts=scripts web
 #
 # It holds no settings: DIVIDENDS_DATABASE_URL and the rest are given when it starts.
 
@@ -22,8 +22,10 @@ ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 HOSTNAME=0.0.0.0 PORT=3000
 COPY --from=build /app/.next/standalone ./
 # Next.js leaves the static files out of the standalone folder.
 COPY --from=build /app/.next/static ./.next/static
-# So the same image can update the tables: node database/migrate.mjs
+# So the same image can update the tables, then set what the website may do with them.
+# "scripts" is the project's scripts/ folder, which is outside web/.
 COPY --from=build /app/database ./database
+COPY --from=scripts web-grants.sql ./database/
 # Not root. The files above belong to root, so the site can't change its own code.
 USER node
 EXPOSE 3000

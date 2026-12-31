@@ -1,0 +1,13 @@
+# Dividend Tracker in k3s: what runs, and which version. Nothing uses these files yet.
+# To see the result: kubectl kustomize deploy/k8s
+#
+# The server's side is in the carl-castillo-infra repository: the accounts, the database, the
+# namespace, the secrets and the web address.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: dividend-tracker
+resources:
+  - website.yaml
+images:
+  - name: ghcr.io/senorezi/dividend-tracker-web
+    newTag: not-set # the commit to run. Whatever deploys these files fills it in

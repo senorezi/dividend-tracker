@@ -1,0 +1,115 @@
+# "Keep one copy of the website running."
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: website # carl-castillo-infra restarts it by this name when a secret changes
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: website
+  strategy: # a new version starts next to the old one, which stops only when the new one works
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  template: # each copy is a pod, made like this
+    metadata:
+      labels:
+        app: website
+    spec:
+      automountServiceAccountToken: false # it never talks to Kubernetes
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+
+      # Before the website, one after the other: the tables, then what the website may do with
+      # them. If one fails, the new version doesn't start and the old one keeps running, so a
+      # change to the tables must also work with the old version.
+      initContainers:
+        - name: tables
+          image: &image ghcr.io/senorezi/dividend-tracker-web
+          command: ["node", "database/migrate.mjs"]
+          env: &owner
+            - name: DIVIDENDS_DATABASE_URL
+              value: postgresql:///dividends?host=/run/postgresql&user=dividends-owner
+          securityContext: &as-owner
+            runAsUser: 3012 # dividends-owner. Postgres recognizes the number, without a password
+            runAsGroup: 3012
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources: &resources
+            requests: # kept free for it
+              cpu: 50m # a twentieth of a processor core
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+          volumeMounts: &postgres
+            - name: postgres
+              mountPath: /run/postgresql
+              readOnly: true
+        - name: rights
+          image: *image
+          command: ["node", "database/run-sql.mjs", "database/web-grants.sql"]
+          env: *owner
+          securityContext: *as-owner
+          resources: *resources
+          volumeMounts: *postgres
+
+      containers:
+        - name: website
+          image: *image
+          env:
+            - name: DIVIDENDS_DATABASE_URL
+              value: postgresql:///dividends?host=/run/postgresql&user=dividends
+            - name: SITE_URL
+              value: https://dividends.carlcastillo.dev
+          envFrom:
+            - secretRef:
+                name: website-settings # the secrets, which carl-castillo-infra copies from the server
+          ports:
+            - containerPort: 3000
+          startupProbe: # a new version counts as working once it can read the database
+            httpGet:
+              path: /api/portfolio
+              port: 3000
+            periodSeconds: 2
+            timeoutSeconds: 6 # a query may take 5
+            failureThreshold: 30
+          readinessProbe: # after that, it gets visitors while it answers
+            httpGet:
+              path: /
+              port: 3000
+          lifecycle:
+            preStop: # the old copy keeps answering until visitors are sent to the new one
+              sleep:
+                seconds: 5
+          securityContext:
+            runAsUser: 3011 # dividends, which can change rows but no table
+            runAsGroup: 3011
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources: *resources
+          volumeMounts: *postgres
+      volumes:
+        - name: postgres
+          hostPath:
+            path: /run/postgresql # the server's own folder, with Postgres's socket in it
+            type: Directory
+---
+# The website's port, only on the server itself. Caddy sends visitors there.
+apiVersion: v1
+kind: Service
+metadata:
+  name: website
+spec:
+  type: NodePort
+  selector:
+    app: website
+  ports:
+    - port: 3000
+      nodePort: 30011 # also in Caddy's file, in carl-castillo-infra
