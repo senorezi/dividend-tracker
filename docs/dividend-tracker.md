@@ -74,7 +74,7 @@ npm run build          # production build
 
 The database tests make their own databases, named `dividends_test_…`, and drop them at the end. Without `DIVIDENDS_TEST_DATABASE_URL` they fail instead of being skipped.
 
-CI (`.github/workflows/ci.yml`) runs all of them on every push, with a Postgres 18 beside them, and ShellCheck on `scripts/`. On Windows, run `npm test` from a terminal whose path starts with a capital `C:`; from `c:\...` (VS Code sometimes opens folders that way) vitest loads itself twice and every suite fails with "Cannot read properties of undefined (reading 'config')".
+CI (`.github/workflows/ci.yml`) runs all of them on every push, with a Postgres 18 beside them, and ShellCheck on `scripts/`. A second workflow builds the website's image: see [The container image](#the-container-image). On Windows, run `npm test` from a terminal whose path starts with a capital `C:`; from `c:\...` (VS Code sometimes opens folders that way) vitest loads itself twice and every suite fails with "Cannot read properties of undefined (reading 'config')".
 
 ## What it shows
 
@@ -188,6 +188,7 @@ The website owns this database and brings it up to date when it opens it: the sc
 | `web/database/copy-from-sqlite.mjs` | The one-time move: copies `dividends.db` into empty tables and compares every row |
 | `web/infrastructure/sqlite/SqliteDividendStore.ts`, `dividendSchema.ts` | `dividends.db`, read-write (WAL) |
 | `scripts/server-setup.sql`, `web-grants.sql`, `check-rights.sh` | The database and its three accounts, the website's rights, and the check that tries them |
+| `web/Dockerfile`, `web/.dockerignore`, `.github/workflows/cd.yml` | How the website becomes a container image, what's kept out of it, and what builds it (see [The container image](#the-container-image)) |
 | `web/infrastructure/market/MassiveMarketData.ts` | The Massive client: the two calls, stepping back over holidays, retrying on a 429; the key goes in a header, never in a URL or an error message |
 | `web/app/api/refresh/route.ts`, `web/app/api/_lib/refresh.ts` | The refresh endpoint and its secret check (constant-time) |
 | `web/app/api/portfolio/route.ts`, `web/app/api/_lib/portfolio.ts` | `GET`: your accounts with a valid session, the sample's otherwise, each with rows, totals and the chart's months (`getPortfolio`), `private, no-store` |
@@ -244,6 +245,26 @@ The two `HEALTHCHECK_…` settings are optional healthchecks.io addresses, which
 | Read a log | `journalctl -u dividend-tracker-web` (or `-refresh`, `-backup`) |
 
 **Before a deploy that adds a migration**, back up now and check the log names a new file: going back means the old code and that backup.
+
+### The container image
+
+[`.github/workflows/cd.yml`](../.github/workflows/cd.yml) packs the website into a container image. **Nothing runs it yet**: the server is still updated with `deploy.sh`, and GitHub has no login to it. Added 2026-12-31.
+
+| When | What happens |
+|---|---|
+| A pull request | Builds the image and checks it against an empty Postgres 18. Uploads nothing |
+| A push to `main` | The same, then uploads the image it checked to `ghcr.io/senorezi/dividend-tracker-web`, named by the full commit id. There's no `latest` |
+
+[`web/Dockerfile`](../web/Dockerfile) builds it on Node 22. The site listens on port 3000 inside the container, and doesn't run as root.
+
+- **The image is public, so no settings are in it.** The variables in [Run it](#run-it) are given when it starts. `web/.dockerignore` keeps private files out when it's built on the PC.
+- **It needs `DIVIDENDS_DATABASE_URL`.** Without it the site looks for `dividends.db`, which isn't in the image.
+- **It can also update the tables:** started with `node database/migrate.mjs` and the owner account's address, it applies the missing migrations and stops. `scripts/web-grants.sql` isn't in it and must still run after them.
+- **The accounts in the check are the real ones,** made by `scripts/server-setup.sql` and `web-grants.sql`: `dividends-owner` makes the tables and the site connects as `dividends`. Only the passwords are added, because the container can't use the socket login there.
+- **What's checked:** `/api/portfolio` answers, the home page, the sign-in page and a script load, and the site can write. For the last one, the daily fetch is started without Massive's key: it fails, and the failure must be in `refresh_runs`.
+- **What isn't:** signing in with Google and a real fetch, because those keys never go to GitHub.
+- **`BUILD_STANDALONE`** is set only in the Dockerfile. It makes `next.config.ts` ask Next.js for a self-contained copy of the site (`output: "standalone"`). The server's build doesn't set it, because `next start` doesn't support that output.
+- **The upload** uses the token GitHub makes for each run, so there's no password to store. If the first upload says `denied`, re-run the job: that happened to both of Past Discounts' images, while their packages were being created.
 
 ### Restore a backup
 
