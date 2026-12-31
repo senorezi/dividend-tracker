@@ -14,6 +14,7 @@ One of four projects in Carl Castillo's portfolio, each in its own repository. H
 | `core/application/` | Use cases and the ports they need | The domain and itself |
 | `infrastructure/` | Adapters: Postgres, SQLite, Massive, Google, cookie signing, settings | `core/`, never `app/` or `composition.ts` |
 | `database/` | The Postgres tables (`migrations/`), and the scripts that make them and copy `dividends.db` into them | Only itself |
+| `jobs/` | What k3s runs on a schedule | Only itself |
 | `composition.ts` | The one place that picks which adapter fills which port | Everything |
 | `app/` | Pages, client components and API routes; only API routes use `composition.ts` | `core/`, `lib/`; never `infrastructure/` outside `app/api/` |
 | `lib/` | Words, formats, routes and input rules shared by pages and routes | `core/` |
@@ -184,6 +185,7 @@ The website owns this database and brings it up to date when it opens it: the sc
 | `web/app/_components/ownerApi.ts` | `send`: any change, answered with the whole portfolio, and its error messages |
 | `web/infrastructure/postgres/PgDividendStore.ts`, `pool.ts` | The Postgres store; its connections (at most 5, 5 seconds per query, read-only outside a change) and how values are read |
 | `web/database/migrate.mjs`, `migrations/` | The Postgres tables, and what applies them |
+| `web/jobs/fetch-prices.mjs` | Starts the daily fetch, in k3s |
 | `web/database/run-sql.mjs` | Runs one file of SQL: the website's rights, in k3s |
 | `deploy/k8s/` | How the site will run in k3s (see [The Kubernetes files](#the-kubernetes-files)) |
 | `web/database/address.mjs` | Checks a database address without ever repeating it: it can hold a password |
@@ -203,7 +205,7 @@ The website owns this database and brings it up to date when it opens it: the sc
 | `web/app/api/_lib/respond.ts` | `respondPrivate`: waits for the work, then JSON, `private, no-store`, 400 for bad input, a generic 500 |
 | `web/lib/format.ts` | `formatMoney`, `formatSignedMoney`, `formatSignedPercent`, `formatShares`, `formatDayIn`, `formatWholeMoney`, `formatMonth`, `shortMonth` |
 
-Tests: `web/tests/domain/dividends.test.ts`, `demoPortfolio.test.ts`, `web/tests/application/dividendUseCases.test.ts`, `web/tests/infrastructure/dividendStore.test.ts` (both databases), `SqliteDividendStore.test.ts`, `PgDividendStore.test.ts`, `migrate.test.ts`, `copyFromSqlite.test.ts`, `MassiveMarketData.test.ts`, `web/tests/application/auth.test.ts`, `web/tests/infrastructure/GoogleIdentity.test.ts`, `HmacSigner.test.ts`, `config.test.ts`, `web/tests/api/refresh.test.ts`, `privateRoutes.test.ts`, `respond.test.ts`, `params.test.ts`, `web/tests/domain/dates.test.ts`, `portfolio.test.ts`, `authRoutes.test.ts`, `cookies.test.ts`, `holdings.test.ts`, `accounts.test.ts`, `web/tests/lib/holdingInput.test.ts`, `accountInput.test.ts`, `accountTabs.test.ts`, `web/tests/lib/dividendText.test.ts`, `payoutMonths.test.ts`, `holdingsTable.test.ts`, `format.test.ts`, `routes.test.ts`, `profile.test.ts`, `links.test.ts` (a path written by hand outside `lib/routes.ts` fails it), and `web/tests/architecture.test.ts`.
+Tests: `web/tests/domain/dividends.test.ts`, `demoPortfolio.test.ts`, `web/tests/application/dividendUseCases.test.ts`, `web/tests/infrastructure/dividendStore.test.ts` (both databases), `SqliteDividendStore.test.ts`, `PgDividendStore.test.ts`, `migrate.test.ts`, `copyFromSqlite.test.ts`, `web/tests/jobs/fetchPrices.test.ts`, `MassiveMarketData.test.ts`, `web/tests/application/auth.test.ts`, `web/tests/infrastructure/GoogleIdentity.test.ts`, `HmacSigner.test.ts`, `config.test.ts`, `web/tests/api/refresh.test.ts`, `privateRoutes.test.ts`, `respond.test.ts`, `params.test.ts`, `web/tests/domain/dates.test.ts`, `portfolio.test.ts`, `authRoutes.test.ts`, `cookies.test.ts`, `holdings.test.ts`, `accounts.test.ts`, `web/tests/lib/holdingInput.test.ts`, `accountInput.test.ts`, `accountTabs.test.ts`, `web/tests/lib/dividendText.test.ts`, `payoutMonths.test.ts`, `holdingsTable.test.ts`, `format.test.ts`, `routes.test.ts`, `profile.test.ts`, `links.test.ts` (a path written by hand outside `lib/routes.ts` fails it), and `web/tests/architecture.test.ts`.
 
 **To see it on the PC:** the page reads `dividends.db` in the project folder (see [Run it](#run-it)). Until a refresh has run there, it says "Prices aren't in yet". (On 2026-12-21 a one-off refresh filled the PC's copy with that day's sample data.) To sign in on the PC, put the five sign-in settings in `web/.env.local` with `SITE_URL=http://localhost:3000`, and list `http://localhost:3000/api/auth/google/callback` on the Google client; restart the dev server after changing the file.
 
@@ -276,6 +278,7 @@ The two `HEALTHCHECK_…` settings are optional healthchecks.io addresses, which
 |---|---|
 | `kustomization.yaml` | The list of files, the namespace, and which version to run (`newTag`, not filled in yet) |
 | `website.yaml` | The website (a Deployment) and its port (a Service) |
+| `price-fetch.yaml` | The daily fetch at 7:00 AM Eastern (a CronJob) |
 
 What happens when a new version arrives:
 
@@ -284,6 +287,8 @@ What happens when a new version arrives:
 3. Visitors go to the new copy. The old one keeps answering for 5 more seconds, then stops.
 
 If a step fails, the old version keeps running. By then the tables may already have changed, so **a migration must also work with the version before it**.
+
+The daily fetch starts `node jobs/fetch-prices.mjs` from the same image. It waits up to about 5 minutes for the website, asks it once to fetch, and fails if the fetch did. It gets only the refresh secret, and can't reach the database. On the current server `dividend-tracker-refresh.timer` does this; the two must not run for the same database, or the prices are fetched twice.
 
 `website`, `website-settings`, port 30011 and the account numbers 3011 and 3012 are also in carl-castillo-infra: change them in both.
 

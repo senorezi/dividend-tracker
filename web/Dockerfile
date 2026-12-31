@@ -26,6 +26,8 @@ COPY --from=build /app/.next/static ./.next/static
 # "scripts" is the project's scripts/ folder, which is outside web/.
 COPY --from=build /app/database ./database
 COPY --from=scripts web-grants.sql ./database/
+# What k3s runs every morning.
+COPY --from=build /app/jobs ./jobs
 # Not root. The files above belong to root, so the site can't change its own code.
 USER node
 EXPOSE 3000
