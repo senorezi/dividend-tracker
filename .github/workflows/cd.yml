@@ -75,12 +75,16 @@ jobs:
             curl --fail --silent --show-error --output /dev/null "http://localhost:3000$path"
           done
 
-      # Without Massive's key the daily fetch fails, and the website must record that. So this
-      # shows that it can write, and nothing is asked of Massive.
-      - name: Check that the website can write to the database
+      # The daily fetch, as k3s will start it. Without Massive's key it fails, and the website must
+      # record that. So this shows that the website can write, and nothing is asked of Massive.
+      - name: Check the daily fetch, and that the website can write to the database
         run: |
-          curl --silent --show-error --request POST --header 'Authorization: Bearer only-for-this-check' \
-            --write-out '\n' http://localhost:3000/api/refresh
+          if docker run --rm --add-host host.docker.internal:host-gateway \
+            --env WEBSITE=http://host.docker.internal:3000 --env DIVIDENDS_REFRESH_SECRET=only-for-this-check \
+            "$IMAGE" node jobs/fetch-prices.mjs; then
+            echo "the job must fail when the fetch fails"
+            exit 1
+          fi
           echo "== recorded" # grep fails the step if it isn't there
           psql postgresql://postgres:postgres@localhost:5432/dividends --tuples-only --no-align \
             --command="SELECT error FROM refresh_runs WHERE finished_at IS NOT NULL" | grep MASSIVE_API_KEY

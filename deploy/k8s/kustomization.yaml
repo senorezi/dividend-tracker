@@ -8,6 +8,7 @@ kind: Kustomization
 namespace: dividend-tracker
 resources:
   - website.yaml
+  - price-fetch.yaml
 images:
   - name: ghcr.io/senorezi/dividend-tracker-web
     newTag: not-set # the commit to run. Whatever deploys these files fills it in
