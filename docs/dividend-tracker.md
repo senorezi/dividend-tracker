@@ -188,6 +188,7 @@ The website owns this database and brings it up to date when it opens it: the sc
 | `web/jobs/fetch-prices.mjs` | Starts the daily fetch, in k3s |
 | `web/database/run-sql.mjs` | Runs one file of SQL: the website's rights, in k3s |
 | `deploy/k8s/` | How the site will run in k3s (see [The Kubernetes files](#the-kubernetes-files)) |
+| `scripts/set-live-version.sh` | Writes the version to run to the branch `live` |
 | `web/database/address.mjs` | Checks a database address without ever repeating it: it can hold a password |
 | `web/database/copy-from-sqlite.mjs` | The one-time move: copies `dividends.db` into empty tables and compares every row |
 | `web/infrastructure/sqlite/SqliteDividendStore.ts`, `dividendSchema.ts` | `dividends.db`, read-write (WAL) |
@@ -257,7 +258,7 @@ The two `HEALTHCHECK_…` settings are optional healthchecks.io addresses, which
 | When | What happens |
 |---|---|
 | A pull request | Builds the image and checks it against an empty Postgres 18. Uploads nothing |
-| A push to `main` | The same, then uploads the image it checked to `ghcr.io/senorezi/dividend-tracker-web`, named by the full commit id. There's no `latest` |
+| A push to `main` | The same, then uploads the image it checked to `ghcr.io/senorezi/dividend-tracker-web`, named by the full commit id. There's no `latest`. Then writes that version to the branch `live` (see [The branch live](#the-branch-live)) |
 
 [`web/Dockerfile`](../web/Dockerfile) builds it on Node 22. The site listens on port 3000 inside the container, and doesn't run as root.
 
@@ -276,7 +277,7 @@ The two `HEALTHCHECK_…` settings are optional healthchecks.io addresses, which
 
 | File | Holds |
 |---|---|
-| `kustomization.yaml` | The list of files, the namespace, and which version to run (`newTag`, not filled in yet) |
+| `kustomization.yaml` | The list of files, the namespace, and which version to run (`newTag`, filled in only on the branch `live`) |
 | `website.yaml` | The website (a Deployment) and its port (a Service) |
 | `price-fetch.yaml` | The daily fetch at 7:00 AM Eastern (a CronJob) |
 
@@ -291,6 +292,14 @@ If a step fails, the old version keeps running. By then the tables may already h
 The daily fetch starts `node jobs/fetch-prices.mjs` from the same image. It waits up to about 5 minutes for the website, asks it once to fetch, and fails if the fetch did. It gets only the refresh secret, and can't reach the database. On the current server `dividend-tracker-refresh.timer` does this; the two must not run for the same database, or the prices are fetched twice.
 
 `website`, `website-settings`, port 30011 and the account numbers 3011 and 3012 are also in carl-castillo-infra: change them in both.
+
+### The branch live
+
+`live` says which version should run on the new server: the files of `deploy/k8s/` with the version filled in, and nothing else. **No server follows it yet.** Only `cd.yml` writes to it, with [`scripts/set-live-version.sh`](../scripts/set-live-version.sh), after the image has passed its checks and is uploaded. `main` stays closed to direct pushes.
+
+- **Each deploy is one commit,** such as "Run 5e1389d: Fetch the prices from a CronJob in k3s", so the branch's history is the list of deploys.
+- **To go back,** revert the newest commit on `live`. The next merge into `main` goes live as usual, so also fix or revert the change in `main`.
+- **When two merges are close together,** the older one can finish last. The script sees that and leaves the newer version in place.
 
 ### Restore a backup
 

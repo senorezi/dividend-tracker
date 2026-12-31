@@ -99,3 +99,23 @@ jobs:
         run: |
           echo "$GITHUB_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
           docker push "$IMAGE"
+
+  # Says which version should run, on the branch "live". Nothing on a server changes here: on the
+  # new server, k3s will follow that branch by itself.
+  live:
+    needs: web-image # only once the image has passed its checks and is uploaded
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # lets only this job push, with this run's own GITHUB_TOKEN
+    concurrency: live # one at a time
+    steps:
+      - name: Copy the repo onto the machine
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # with its history, to tell which of two versions is newer
+      - name: Write this version to the branch "live"
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          scripts/set-live-version.sh
