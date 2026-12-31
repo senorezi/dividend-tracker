@@ -184,6 +184,8 @@ The website owns this database and brings it up to date when it opens it: the sc
 | `web/app/_components/ownerApi.ts` | `send`: any change, answered with the whole portfolio, and its error messages |
 | `web/infrastructure/postgres/PgDividendStore.ts`, `pool.ts` | The Postgres store; its connections (at most 5, 5 seconds per query, read-only outside a change) and how values are read |
 | `web/database/migrate.mjs`, `migrations/` | The Postgres tables, and what applies them |
+| `web/database/run-sql.mjs` | Runs one file of SQL: the website's rights, in k3s |
+| `deploy/k8s/` | How the site will run in k3s (see [The Kubernetes files](#the-kubernetes-files)) |
 | `web/database/address.mjs` | Checks a database address without ever repeating it: it can hold a password |
 | `web/database/copy-from-sqlite.mjs` | The one-time move: copies `dividends.db` into empty tables and compares every row |
 | `web/infrastructure/sqlite/SqliteDividendStore.ts`, `dividendSchema.ts` | `dividends.db`, read-write (WAL) |
@@ -259,12 +261,31 @@ The two `HEALTHCHECK_…` settings are optional healthchecks.io addresses, which
 
 - **The image is public, so no settings are in it.** The variables in [Run it](#run-it) are given when it starts. `web/.dockerignore` keeps private files out when it's built on the PC.
 - **It needs `DIVIDENDS_DATABASE_URL`.** Without it the site looks for `dividends.db`, which isn't in the image.
-- **It can also update the tables:** started with `node database/migrate.mjs` and the owner account's address, it applies the missing migrations and stops. `scripts/web-grants.sql` isn't in it and must still run after them.
+- **It can also update the tables:** started with `node database/migrate.mjs` and the owner account's address, it applies the missing migrations and stops. `node database/run-sql.mjs database/web-grants.sql` then sets the website's rights. That file comes from `scripts/`, which is outside `web/`, so the build is given that folder too (`--build-context scripts=scripts`).
 - **The accounts in the check are the real ones,** made by `scripts/server-setup.sql` and `web-grants.sql`: `dividends-owner` makes the tables and the site connects as `dividends`. Only the passwords are added, because the container can't use the socket login there.
 - **What's checked:** `/api/portfolio` answers, the home page, the sign-in page and a script load, and the site can write. For the last one, the daily fetch is started without Massive's key: it fails, and the failure must be in `refresh_runs`.
 - **What isn't:** signing in with Google and a real fetch, because those keys never go to GitHub.
 - **`BUILD_STANDALONE`** is set only in the Dockerfile. It makes `next.config.ts` ask Next.js for a self-contained copy of the site (`output: "standalone"`). The server's build doesn't set it, because `next start` doesn't support that output.
 - **The upload** uses the token GitHub makes for each run, so there's no password to store. If the first upload says `denied`, re-run the job: that happened to both of Past Discounts' images, while their packages were being created.
+
+### The Kubernetes files
+
+[`deploy/k8s/`](../deploy/k8s/) describes how the site will run in k3s, on a new server. **Nothing uses it yet.** The server's side (accounts, database, secrets, web address, backup) is in the [carl-castillo-infra](https://github.com/senorezi/carl-castillo-infra) repository.
+
+| File | Holds |
+|---|---|
+| `kustomization.yaml` | The list of files, the namespace, and which version to run (`newTag`, not filled in yet) |
+| `website.yaml` | The website (a Deployment) and its port (a Service) |
+
+What happens when a new version arrives:
+
+1. A second copy starts next to the running one. First it updates the tables, then the website's rights, both as `dividends-owner`. The website itself then starts as `dividends`.
+2. It counts as working once `/api/portfolio` answers, so it must be able to read the database.
+3. Visitors go to the new copy. The old one keeps answering for 5 more seconds, then stops.
+
+If a step fails, the old version keeps running. By then the tables may already have changed, so **a migration must also work with the version before it**.
+
+`website`, `website-settings`, port 30011 and the account numbers 3011 and 3012 are also in carl-castillo-infra: change them in both.
 
 ### Restore a backup
 

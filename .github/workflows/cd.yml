@@ -29,8 +29,10 @@ jobs:
     steps:
       - name: Copy the repo onto the machine
         uses: actions/checkout@v5
+      - name: Check that the Kubernetes files can be read
+        run: kubectl kustomize deploy/k8s | grep '^kind:'
       - name: Build the image
-        run: docker build --tag "$IMAGE" web
+        run: docker build --tag "$IMAGE" --build-context scripts=scripts web # the image needs a file from each
 
       # The server's own script. Passwords only here: a container can't use the socket's login on this machine.
       - name: Create the database and its accounts
@@ -42,13 +44,15 @@ jobs:
 
       # Like deploy.sh: the tables, then what the website may do with them.
       # Inside the container, localhost is the container itself; host.docker.internal is this machine.
-      - name: Create the tables with the image
+      - name: Create the tables and the website's rights with the image
         run: |
-          docker run --rm --add-host host.docker.internal:host-gateway \
-            --env DIVIDENDS_DATABASE_URL=postgresql://dividends-owner:owner@host.docker.internal:5432/dividends \
-            "$IMAGE" node database/migrate.mjs
-          psql postgresql://dividends-owner:owner@localhost:5432/dividends --quiet --set=ON_ERROR_STOP=1 \
-            --file=scripts/web-grants.sql
+          run() {
+            docker run --rm --add-host host.docker.internal:host-gateway \
+              --env DIVIDENDS_DATABASE_URL=postgresql://dividends-owner:owner@host.docker.internal:5432/dividends \
+              "$IMAGE" node "$@"
+          }
+          run database/migrate.mjs
+          run database/run-sql.mjs database/web-grants.sql
 
       - name: Start the image
         run: |
